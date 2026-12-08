@@ -321,11 +321,11 @@ const DEFAULT_SETTINGS: Record<string, string> = {
 };
 
 
-const g = globalThis as unknown as { __be?: Backend; __ready?: Promise<void> };
+const g = globalThis as unknown as { __be?: Backend; __ready?: Promise<void>; __mig?: Promise<void> };
 const be: Backend = g.__be ?? (g.__be = usingD1 ? d1Backend() : sqliteBackend());
 
 /** Create tables + default settings. Local SQLite: automatic on first use. D1: run `npm run db:migrate` (never at request time). */
-export async function migrate() {
+async function runMigrate() {
   await be.exec(SCHEMA);
   for (const [table, column, ddl] of NEW_COLUMNS) {
     const have = await be.all(`PRAGMA table_info(${table})`, []);
@@ -334,6 +334,8 @@ export async function migrate() {
   await be.exec(POST_SCHEMA);
   await be.batch(Object.entries(DEFAULT_SETTINGS).map(([k, v]) => st("INSERT OR IGNORE INTO settings(key,value) VALUES (?,?)", k, v)));
 }
+/** Idempotent AND race-safe: concurrent / repeated calls in one process share a single run (local SQLite auto-migrates at start-up, and scripts call this too). */
+export function migrate(): Promise<void> { return (g.__mig ??= runMigrate()); }
 if (!g.__ready) g.__ready = usingD1 ? Promise.resolve() : migrate();
 const ready = () => g.__ready!;
 
