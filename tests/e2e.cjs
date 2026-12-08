@@ -104,16 +104,16 @@ function check(name, ok, detail = "") { if (ok) { pass++; console.log("  PASS", 
   await o.goto(U + "/coupons"); await cf.locator("input[name=code]").fill("bad"); await cf.locator("input[name=value]").fill("150"); f = await submit(o, cf, "Save coupon"); check("percent >100 rejected", /valid discount/.test(f), f);
   await o.goto(U + "/coupons"); await o.locator("tr", { hasText: "E2E25" }).locator('button:has-text("Disable")').click(); await o.waitForLoadState("networkidle"); check("coupon disabled", (await o.locator("tr", { hasText: "E2E25" }).textContent()).includes("Enable"));
   // coupon rules enforced in quote
-  await o.goto(`${U}/bookings/new?check_in=${iso(240)}&check_out=${iso(241)}&room_id=4&coupon=WELCOME10`); check("coupon min-nights rule shown in quote", (await o.textContent("body")).includes("Minimum 2 nights"));
-  await o.goto(`${U}/bookings/new?check_in=${iso(240)}&check_out=${iso(243)}&room_id=4&coupon=WELCOME10`); check("valid coupon gives discount", (await o.textContent("body")).includes("Coupon WELCOME10"));
+  await o.goto(`${U}/bookings/new?check_in=${iso(240)}&check_out=${iso(241)}&room_id=4&coupon=EARLY30`); check("coupon min-nights rule shown in quote", (await o.textContent("body")).includes("Minimum 2 nights"));
+  await o.goto(`${U}/bookings/new?check_in=${iso(240)}&check_out=${iso(243)}&room_id=4&coupon=DIRECT10`); check("valid coupon gives discount", (await o.textContent("body")).includes("Coupon DIRECT10"));
 
   console.log("== rooms / rates / photos");
   await o.goto(U + "/rooms");
-  const room = o.locator("section", { has: o.locator("h2:text-is('Cosy Standard')") });
-  await room.locator("input[name=base_price]").fill("2600"); f = await submit(o, room, "Save room"); check("room price saved", /Saved/.test(f), f);
-  await o.goto(U + "/rooms"); const room2 = o.locator("section", { has: o.locator("h2:text-is('Cosy Standard')") });
+  const room = o.locator("section", { has: o.locator("h2:text-is('Heritage Room')") });
+  await room.locator("input[name=base_price]").fill("4600"); f = await submit(o, room, "Save room"); check("room price saved", /Saved/.test(f), f);
+  await o.goto(U + "/rooms"); const room2 = o.locator("section", { has: o.locator("h2:text-is('Heritage Room')") });
   await room2.locator("input[name=label]").fill("E2E Festival"); await room2.locator("input[name=start_date]").fill(iso(300)); await room2.locator("input[name=end_date]").fill(iso(305)); await room2.locator("input[name=price]").fill("3999"); f = await submit(o, room2, "Add rate"); check("seasonal rate added", /rate added/.test(f), f);
-  await o.goto(U + "/rooms"); const room3 = o.locator("section", { has: o.locator("h2:text-is('Cosy Standard')") });
+  await o.goto(U + "/rooms"); const room3 = o.locator("section", { has: o.locator("h2:text-is('Heritage Room')") });
   await room3.locator("li", { hasText: "E2E Festival" }).locator("button").click(); f = await o.flash(); check("seasonal rate removed", /removed/.test(f), f);
   await o.goto(U + "/rooms"); const ph = o.card("Photos (website gallery)");
   await ph.locator("input[name=url]").fill("http://insecure.example/x.jpg"); f = await submit(o, ph, "Add photo"); check("non-https photo rejected", /https/.test(f), f);
@@ -203,17 +203,44 @@ function check(name, ok, detail = "") { if (ok) { pass++; console.log("  PASS", 
   const m = await session("manager@example.com"); await m.goto(U + "/coupons"); check("manager can open coupons", m.url().endsWith("/coupons")); await m.goto(U + "/security"); check("manager blocked from security", m.url().includes("denied=1"));
 
   /* ================= public endpoints ================= */
-  console.log("== public API / unsubscribe / iCal / webhooks");
+  console.log("== website API contract (what rehoboth-stays.vercel.app calls)");
   const H = { "x-api-key": KEY, "content-type": "application/json" };
-  const av = await (await fetch(`${U}/api/public/availability?checkIn=${iso(400)}&checkOut=${iso(402)}&guests=2`, { headers: H })).json(); check("availability returns rooms with totals", av.rooms?.length > 0 && av.rooms[0].total > 0);
-  check("availability rejects past dates", (await fetch(`${U}/api/public/availability?checkIn=2020-01-01&checkOut=2020-01-03`, { headers: H })).status === 400);
-  check("availability rejects missing key", (await fetch(`${U}/api/public/availability?checkIn=${iso(400)}&checkOut=${iso(402)}`)).status === 401);
-  const body = (extra) => JSON.stringify({ roomId: av.rooms[0].id, checkIn: iso(400), checkOut: iso(402), adults: 2, name: "Web Guest", email: "web@example.com", phone: "+919777000001", ...extra });
-  let r1 = await fetch(`${U}/api/public/bookings`, { method: "POST", headers: H, body: body({}) }); let j1 = await r1.json(); check("website booking w/o payment → pending (held)", r1.status === 201 && j1.status === "pending", JSON.stringify(j1));
-  let r2 = await fetch(`${U}/api/public/bookings`, { method: "POST", headers: H, body: body({ name: "Other", phone: "+919777000002" }) }); check("second website booking same dates → 409", r2.status === 409);
-  let r3 = await fetch(`${U}/api/public/bookings`, { method: "POST", headers: H, body: body({ roomId: av.rooms[1].id, name: "Payer", phone: "+919777000003", paidOnline: 99999999, paymentRef: "pay_123" }) }); let j3 = await r3.json(); check("website booking with full payment+ref → confirmed", r3.status === 201 && j3.status === "confirmed", JSON.stringify(j3));
-  let r4 = await fetch(`${U}/api/public/bookings`, { method: "POST", headers: H, body: body({ roomId: av.rooms[2]?.id || av.rooms[0].id, checkIn: iso(-3), checkOut: iso(-1) }) }); check("website booking in the past rejected", r4.status === 400);
-  let r5 = await fetch(`${U}/api/public/bookings`, { method: "POST", headers: H, body: body({ roomId: av.rooms[1].id, checkIn: iso(410), checkOut: iso(411), name: "Claimer", phone: "+919777000004", paidOnline: 99999999 }) }); let j5 = await r5.json(); check("claimed payment WITHOUT reference is not believed", j5.status === "pending", JSON.stringify(j5));
+  const J = async (path, init) => { const r = await fetch(U + path, init); return { status: r.status, body: await r.json().catch(() => null) }; };
+  const d0 = iso(500), d1 = iso(502), d2 = iso(520), d3 = iso(522);
+  let r = await J(`/api/public/availability?in=${d0}&out=${d1}`, { headers: H }); check("availability ?in&out → {unavailable:[slugs]}", r.status === 200 && Array.isArray(r.body.unavailable) && r.body.unavailable.length === 0, JSON.stringify(r.body));
+  r = await J(`/api/public/availability?room=heritage-room`, { headers: H }); check("availability ?room → {booked:[…]}", r.status === 200 && Array.isArray(r.body.booked));
+  check("availability rejects missing key", (await fetch(`${U}/api/public/availability?in=${d0}&out=${d1}`)).status === 401);
+  check("availability rejects bad dates", (await fetch(`${U}/api/public/availability?in=nope&out=${d1}`, { headers: H })).status === 400);
+  const qb = { roomSlug: "heritage-room", checkIn: d0, checkOut: d1, adults: 3, children: 0, plan: "meals", addOns: ["pickup"], coupon: "DIRECT10" };
+  r = await J("/api/public/quote", { method: "POST", headers: H, body: JSON.stringify(qb) });
+  // meals 6200*2=12400 + 1 extra adult 1200*2=2400 → 14800; 10% off=1480; +pickup 1800 → 15120; GST 5%=756 → 15876
+  check("quote is authoritative and matches the website formula", r.body.ok && r.body.total === 15876 && r.body.gst === 756 && r.body.extraAdults === 1, JSON.stringify(r.body));
+  r = await J("/api/public/quote", { method: "POST", headers: H, body: JSON.stringify({ ...qb, adults: 9 }) }); check("quote validates occupancy", r.status === 400 && /up to 3 adults/.test(r.body.error), JSON.stringify(r.body));
+  const hold = { ...qb, name: "Web Guest", phone: "9777000001", email: "web@example.com", marketingConsent: true };
+  r = await J("/api/public/bookings", { method: "POST", headers: H, body: JSON.stringify(hold) });
+  check("checkout step 1: hold → pending booking with RS- ref and total", r.status === 201 && /^RS-[0-9A-Z]{6}$/.test(r.body.ref) && r.body.status === "pending" && r.body.total === 15876, JSON.stringify(r.body));
+  const ref = r.body.ref;
+  r = await J(`/api/public/availability?in=${d0}&out=${d1}`, { headers: H }); check("held room (and whole home) now show as unavailable", r.body.unavailable.includes("heritage-room") && r.body.unavailable.includes("whole-home"), JSON.stringify(r.body));
+  r = await J("/api/public/bookings", { method: "POST", headers: H, body: JSON.stringify({ ...hold, phone: "9777000002" }) }); check("second checkout for the same room/dates → 409", r.status === 409, JSON.stringify(r.body));
+  r = await J(`/api/public/bookings/${ref}?phone=9999999999`, { headers: H }); check("booking lookup needs the right phone", r.status === 404);
+  r = await J(`/api/public/bookings/${ref}?phone=9777000001`, { headers: H }); check("booking lookup (pending) works with phone", r.status === 200 && r.body.status === "pending");
+  r = await J(`/api/public/bookings/${ref}/payment`, { method: "POST", headers: H, body: JSON.stringify({ amount: 15876, paymentRef: "cf_e2e_1" }) }); check("checkout step 2: verified full payment → confirmed", r.status === 200 && r.body.confirmed === true, JSON.stringify(r.body));
+  r = await J(`/api/public/bookings/${ref}/payment`, { method: "POST", headers: H, body: JSON.stringify({ amount: 15876, paymentRef: "cf_e2e_1" }) }); check("payment retry is idempotent", r.status === 200 && r.body.idempotent === true);
+  r = await J("/api/public/cancel", { method: "POST", headers: H, body: JSON.stringify({ ref, phone: "9999999999", action: "preview" }) }); check("cancel with wrong phone → {ok:false}", r.body.ok === false);
+  r = await J("/api/public/cancel", { method: "POST", headers: H, body: JSON.stringify({ ref, phone: "+91 97770 00001", action: "preview" }) }); check("cancel preview shows policy refund (≥16d → 75%)", r.body.ok && r.body.canCancel && r.body.percent === 75 && r.body.refund === Math.round(15876 * 0.75) && r.body.status === "paid", JSON.stringify(r.body));
+  r = await J("/api/public/cancel", { method: "POST", headers: H, body: JSON.stringify({ ref, phone: "9777000001", action: "confirm" }) }); check("cancel confirm → refund proposed (pending approval)", r.body.ok && r.body.refundStatus === "pending", JSON.stringify(r.body));
+  await o.goto(U + "/refunds"); check("the website cancellation appears in Refunds awaiting approval, with the Cashfree reference", (await o.textContent("body")).includes("cf_e2e_1") && (await o.textContent("body")).includes("Original payment method"));
+  const row9 = o.locator("tr", { hasText: "cf_e2e_1" }); const amt9 = (await row9.locator("input[name=confirm]").getAttribute("placeholder")).replace("type ", ""); await row9.locator("input[name=confirm]").fill(amt9); await row9.locator('button:has-text("Approve")').click(); f = await o.flash(); check("approving a Cashfree refund needs no UPI id (simulated without keys)", /SIMULATED Cashfree/.test(f), f);
+  r = await J("/api/public/leads", { method: "POST", headers: H, body: JSON.stringify({ kind: "callback", name: "E2E Lead", phone: "9777000099", note: "call me", consent: false }) }); check("lead without consent rejected", r.status === 400);
+  r = await J("/api/public/leads", { method: "POST", headers: H, body: JSON.stringify({ kind: "callback", name: "E2E Lead", phone: "9777000099", note: "call me", consent: true }) }); check("lead with consent stored", r.status === 201 && r.body.ok);
+  await o.goto(U + "/leads"); check("lead shows on Callback requests page", (await o.textContent("body")).includes("E2E Lead"));
+  const lr = o.locator("tr", { hasText: "E2E Lead" }); await lr.locator("select[name=status]").selectOption("contacted"); await lr.locator("input[name=outcome]").fill("called back"); await lr.locator('button:has-text("Save")').click(); f = await o.flash(); check("lead marked contacted", /Updated/.test(f), f);
+  await o.goto(U + "/leads"); await o.locator("tr", { hasText: "E2E Lead" }).locator('button:has-text("delete")').click(); f = await o.flash(); check("lead deleted", /deleted/.test(f), f);
+  r = await J("/api/public/bookings", { method: "POST", headers: H, body: JSON.stringify({ ...hold, roomSlug: "family-suite", adults: 2, plan: "bb", addOns: [], coupon: undefined, checkIn: d2, checkOut: d3, phone: "9777000003", name: "Whole Home Test" }) }); check("hold on another room/dates works", r.status === 201, JSON.stringify(r.body));
+  r = await J("/api/public/bookings", { method: "POST", headers: H, body: JSON.stringify({ ...hold, roomSlug: "whole-home", adults: 8, plan: "bb", addOns: [], coupon: undefined, checkIn: d2, checkOut: d3, phone: "9777000004", name: "Whole Home Test 2" }) }); check("whole home refused while a room is held on those dates", r.status === 409, JSON.stringify(r.body));
+  r = await J("/api/public/bookings", { method: "POST", headers: H, body: JSON.stringify({ ...hold, checkIn: iso(-3), checkOut: iso(-1), phone: "9777000005" }) }); check("hold in the past rejected", r.status === 400);
+  r = await J("/api/public/bookings", { method: "POST", headers: H, body: JSON.stringify({ ...hold, phone: "12345" }) }); check("invalid mobile rejected", r.status === 400);
+  console.log("== iCal / unsubscribe / webhooks");
   const ics = await fetch(`${U}/api/ical/1?token=${process.env.ICAL_TOKEN || "icaltoken"}`); check("iCal export works with token", ics.status === 200 && (await ics.text()).includes("BEGIN:VCALENDAR"));
   check("iCal export rejects missing token", (await fetch(`${U}/api/ical/1`)).status === 403);
   const tokU = dbq("SELECT unsub_token t FROM guests WHERE consent_marketing=1 AND unsub_token IS NOT NULL LIMIT 1");

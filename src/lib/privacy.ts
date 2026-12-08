@@ -38,6 +38,7 @@ export async function eraseGuest(guestId: number): Promise<{ ok: boolean; error?
 /** Run daily (cron / button): delete Aadhaar past its purpose window, flag old records. */
 export async function runRetention() {
   const a = await db.prepare("UPDATE guests SET aadhaar_enc=NULL, aadhaar_last4=NULL, aadhaar_purpose=NULL, aadhaar_delete_after=NULL WHERE aadhaar_enc IS NOT NULL AND aadhaar_delete_after<=?").run(today());
+  await db.prepare("DELETE FROM leads WHERE created_at < datetime('now', '-90 days')").run(); // callback requests are not kept beyond 90 days
   const years = Number(await getSetting("data_retention_years") || 8);
   const cutoff = addDays(today(), -365 * years);
   const old = (await db.prepare("SELECT COUNT(*) c FROM guests g WHERE erased_at IS NULL AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.guest_id=g.id AND b.check_out>?)").get(cutoff) as { c: number }).c;

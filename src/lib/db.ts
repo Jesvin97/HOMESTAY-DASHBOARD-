@@ -197,6 +197,11 @@ CREATE TABLE IF NOT EXISTS breaches (
   people_affected INTEGER, authority_notified INTEGER NOT NULL DEFAULT 0, individuals_notified INTEGER NOT NULL DEFAULT 0,
   remediation TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+CREATE TABLE IF NOT EXISTS leads (
+  id INTEGER PRIMARY KEY, kind TEXT NOT NULL DEFAULT 'callback', name TEXT NOT NULL, phone TEXT NOT NULL, note TEXT,
+  consent INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT 'website', status TEXT NOT NULL DEFAULT 'new', -- new | contacted | converted | closed
+  handled_by INTEGER, outcome TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')), handled_at TEXT
+);
 CREATE TABLE IF NOT EXISTS channels (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, commission_pct REAL NOT NULL DEFAULT 0,
   room_id INTEGER REFERENCES rooms(id), ical_url TEXT, last_sync TEXT, last_result TEXT
@@ -226,7 +231,10 @@ const DEFAULT_SETTINGS: Record<string, string> = {
   loyalty_welcome_bonus: "50",
   loyalty_review_bonus: "100",
   aadhaar_retention_days: "30",
-  payment_hold_hours: "24", // unpaid pending bookings are released after this many hours
+  payment_hold_hours: "24", // unpaid pending bookings (dashboard/phone) are released after this many hours
+  website_hold_minutes: "30", // a website checkout holds the room this long while the guest pays
+  extra_adult_price: "1200", // per extra adult per night above the room's base occupancy
+  booking_prefix: "RS",
   data_retention_years: "8",
   grievance_officer_name: "",
   grievance_officer_email: "",
@@ -235,12 +243,30 @@ const DEFAULT_SETTINGS: Record<string, string> = {
 };
 
 
+/** Columns added after the first release. Applied idempotently so an EXISTING database (e.g. your D1) upgrades in place. */
+export const COLUMN_ADDS: [table: string, column: string, ddl: string][] = [
+  ["rooms", "slug", "TEXT"], ["rooms", "meals_price", "INTEGER"], ["rooms", "base_occupancy", "INTEGER NOT NULL DEFAULT 2"],
+  ["rooms", "max_adults", "INTEGER"], ["rooms", "max_children", "INTEGER NOT NULL DEFAULT 0"], ["rooms", "whole_home", "INTEGER NOT NULL DEFAULT 0"],
+  ["bookings", "plan", "TEXT NOT NULL DEFAULT 'bb'"], ["bookings", "extra_adults", "INTEGER NOT NULL DEFAULT 0"], ["bookings", "payment_ref", "TEXT"],
+  ["bookings", "hold_until", "TEXT"], ["bookings", "gst_number", "TEXT"], ["bookings", "company_name", "TEXT"], ["bookings", "guest_requests", "TEXT"],
+  ["coupons", "min_days_ahead", "INTEGER NOT NULL DEFAULT 0"], ["services", "slug", "TEXT"],
+];
+const EXTRA_INDEXES = [
+  "CREATE UNIQUE INDEX IF NOT EXISTS idx_booking_payment_ref ON bookings(payment_ref) WHERE payment_ref IS NOT NULL",
+  "CREATE UNIQUE INDEX IF NOT EXISTS idx_room_slug ON rooms(slug) WHERE slug IS NOT NULL",
+];
+
 const g = globalThis as unknown as { __be?: Backend; __ready?: Promise<void> };
 const be: Backend = g.__be ?? (g.__be = usingD1 ? d1Backend() : sqliteBackend());
 
 /** Create tables + default settings. Local SQLite: automatic on first use. D1: run `npm run db:migrate` (never at request time). */
 export async function migrate() {
   await be.exec(SCHEMA);
+  for (const [table, column, ddl] of COLUMN_ADDS) {
+    const cols = await be.all(`PRAGMA table_info(${table})`, []);
+    if (!cols.some((c) => c.name === column)) await be.run(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`, []);
+  }
+  for (const ix of EXTRA_INDEXES) await be.run(ix, []);
   await be.batch(Object.entries(DEFAULT_SETTINGS).map(([k, v]) => st("INSERT OR IGNORE INTO settings(key,value) VALUES (?,?)", k, v)));
 }
 if (!g.__ready) g.__ready = usingD1 ? Promise.resolve() : migrate();

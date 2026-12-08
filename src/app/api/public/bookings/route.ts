@@ -1,34 +1,28 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { createBooking } from "@/lib/bookings";
-import { checkApiKey } from "@/lib/publicApi";
+import { gate, readJson } from "@/lib/publicApi";
+import { createHold } from "@/lib/website";
 import { audit } from "@/lib/auth";
-import { limited, ipOf } from "@/lib/rateLimit";
-import { today, isValidDate } from "@/lib/dates";
 
 const Body = z.object({
-  roomId: z.number().int(), checkIn: z.string(), checkOut: z.string(), adults: z.number().int().min(1).max(20), children: z.number().int().min(0).max(20).default(0),
-  name: z.string().min(1).max(120), phone: z.string().max(20).optional(), email: z.string().email().max(200).optional(),
-  coupon: z.string().max(40).optional(), services: z.array(z.object({ id: z.number().int(), qty: z.number().int().min(1).max(20) })).max(20).optional(),
-  marketingConsent: z.boolean().default(false), whatsappConsent: z.boolean().default(false), paidOnline: z.number().min(0).optional(), paymentRef: z.string().max(80).optional(),
+  roomSlug: z.string().min(1).max(80), checkIn: z.string(), checkOut: z.string(), adults: z.number().int().min(1).max(20), children: z.number().int().min(0).max(20).default(0),
+  plan: z.enum(["bb", "meals"]).default("bb"), addOns: z.array(z.string().max(40)).max(10).default([]), coupon: z.string().max(40).optional(),
+  name: z.string().min(1).max(120), phone: z.string().min(10).max(20), email: z.string().email().max(200).optional().or(z.literal("")),
+  gstNumber: z.string().max(20).optional(), companyName: z.string().max(120).optional(), requests: z.string().max(1000).optional(),
+  marketingConsent: z.boolean().default(false), whatsappConsent: z.boolean().default(false),
 });
 
-/** Website checkout → dashboard. Creates a PENDING booking (owner confirms), so the owner stays in the loop. */
+/**
+ * STEP 1 of checkout. Creates a PENDING booking that holds the room for the hold window while the guest pays on Cashfree.
+ * Price is computed here (authoritative). Returns { ref: "RS-AB12CD", total, holdUntil } → use `total` as the Cashfree order amount.
+ * The booking becomes CONFIRMED only when /api/public/bookings/{ref}/payment reports the full amount.
+ */
 export async function POST(req: Request) {
-  if (!checkApiKey(req)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  if (limited("pubbook:" + ipOf(req), 20, 60_000)) return NextResponse.json({ error: "too many requests" }, { status: 429 });
-  const p = Body.safeParse(await req.json().catch(() => null));
-  if (!p.success) return NextResponse.json({ error: "invalid body", issues: p.error.issues }, { status: 400 });
-  const d = p.data;
-  if (!isValidDate(d.checkIn) || d.checkIn < today()) return NextResponse.json({ error: "check-in can't be in the past" }, { status: 400 });
-  // Money claims from the website are only believed with a payment reference; the website must verify the gateway callback itself before sending paidOnline.
-  const paid = d.paidOnline && d.paymentRef ? d.paidOnline : 0;
-  const r = await createBooking({
-    roomId: d.roomId, checkIn: d.checkIn, checkOut: d.checkOut, adults: d.adults, children: d.children, source: "website",
-    guest: { name: d.name, phone: d.phone, email: d.email, consentMarketing: d.marketingConsent, consentWhatsapp: d.whatsappConsent },
-    couponCode: d.coupon, services: d.services, paid, paymentMethod: d.paymentRef ? "online:" + d.paymentRef : undefined,
-  });
-  if (!r.ok) return NextResponse.json({ error: r.error }, { status: 409 });
-  await audit(null, "website_booking", "booking", r.id, { code: r.code });
-  return NextResponse.json({ id: r.id, code: r.code, status: r.status, message: r.status === "confirmed" ? "Booking confirmed — full amount received." : "Booking held. It is confirmed only when the full amount is received." }, { status: 201 });
+  const blocked = gate(req, "hold", 20); if (blocked) return blocked;
+  const p = Body.safeParse(await readJson(req));
+  if (!p.success) return NextResponse.json({ ok: false, error: "invalid body", issues: p.error.issues }, { status: 400 });
+  const r = await createHold({ ...p.data, email: p.data.email || undefined });
+  if (!r.ok) return NextResponse.json({ ok: false, error: r.error, code: "code" in r ? r.code : undefined }, { status: r.status });
+  await audit(null, "website_hold_created", "booking", r.ref);
+  return NextResponse.json({ ok: true, ref: r.ref, total: r.total, holdUntil: r.holdUntil, status: r.bookingStatus }, { status: 201 });
 }

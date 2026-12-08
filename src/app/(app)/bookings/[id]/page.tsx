@@ -6,7 +6,7 @@ import { inr, fmtDate, nightsBetween } from "@/lib/dates";
 import { sendConfirmationAction, recordPaymentAction, bookingStatusAction, cancelBookingAction } from "@/app/actions";
 import { Card, Flash, PageHeader, Badge, btn, btnGhost, btnDanger, inputCls, Field } from "@/components/ui";
 
-type B = { id: number; code: string; guest_id: number; gname: string; phone: string | null; email: string | null; room: string; check_in: string; check_out: string; adults: number; children: number; status: string; source: string; room_amount: number; services_amount: number; discount: number; loyalty_discount: number; gst: number; total: number; paid: number; coupon_code: string | null; notes: string | null; confirmation_status: string; confirmation_sent_at: string | null; cancel_reason: string | null; commission: number };
+type B = { id: number; code: string; guest_id: number; gname: string; phone: string | null; email: string | null; room: string; check_in: string; check_out: string; adults: number; children: number; status: string; source: string; room_amount: number; services_amount: number; discount: number; loyalty_discount: number; gst: number; total: number; paid: number; coupon_code: string | null; notes: string | null; plan: string; extra_adults: number; payment_ref: string | null; hold_until: string | null; gst_number: string | null; company_name: string | null; guest_requests: string | null; confirmation_status: string; confirmation_sent_at: string | null; cancel_reason: string | null; commission: number };
 
 export default async function BookingPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ msg?: string; err?: string }> }) {
   const { id } = await params; const sp = await searchParams;
@@ -26,8 +26,12 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
         <Card title="Guest">
           <Link href={`/guests/${b.guest_id}`} className="font-medium text-brand-700 hover:underline">{b.gname}</Link>
           <div className="text-sm text-slate-600">{b.phone || "no phone"}<br />{b.email || "no email"}</div>
-          <div className="mt-2 text-sm">{b.adults} adults, {b.children} children · via <span className="capitalize">{b.source.replace("_", ".")}</span></div>
+          <div className="mt-2 text-sm">{b.adults} adults{b.extra_adults > 0 ? ` (${b.extra_adults} extra)` : ""}, {b.children} children · {b.plan === "meals" ? "all meals" : "bed & breakfast"} · via <span className="capitalize">{b.source.replace("_", ".")}</span></div>
           {b.notes && <p className="mt-2 text-sm text-slate-600">Note: {b.notes}</p>}
+          {b.guest_requests && <p className="mt-2 text-sm text-slate-600">Guest requests: {b.guest_requests}</p>}
+          {(b.company_name || b.gst_number) && <p className="mt-2 text-sm text-slate-600">Invoice to: {b.company_name} {b.gst_number && `(GSTIN ${b.gst_number})`}</p>}
+          {b.payment_ref && <p className="mt-2 text-xs text-slate-500">Payment ref (Cashfree order): <code>{b.payment_ref}</code></p>}
+          {b.status === "pending" && b.hold_until && <p className="mt-2 text-xs text-amber-700">Room held until {b.hold_until} UTC while the guest pays.</p>}
         </Card>
         <Card title="Money">
           <dl className="grid grid-cols-2 gap-y-1 text-sm">

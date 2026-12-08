@@ -16,7 +16,7 @@ export async function overview() {
   const rev = (from: string, to: string) =>
     num("SELECT COALESCE(SUM(total-gst),0) FROM bookings WHERE status IN ('completed','checked_in','confirmed') AND check_in BETWEEN ? AND ?", from, to);
   const [activeRoomsRaw, monthRevenue, prevRevenue, collectedThisMonth, collectedAllTime, refundedAllTime, outstanding, upcoming, upcomingCount,
-    pendingRefunds, openComplaints, unsentConfirmations, dsrOpen, dsrOverdue, testimonialsQueued, awaitingPayment, arrivals, departures] = await Promise.all([
+    pendingRefunds, openComplaints, unsentConfirmations, dsrOpen, dsrOverdue, testimonialsQueued, awaitingPayment, newLeads, arrivals, departures] = await Promise.all([
     num("SELECT COUNT(*) FROM rooms WHERE active=1"),
     rev(m0, t.slice(0, 7) + "-31"),
     rev(prev0 + "-01", prev0 + "-31"),
@@ -33,6 +33,7 @@ export async function overview() {
     num("SELECT COUNT(*) FROM dsr_requests WHERE status='open' AND due_date<?", t),
     num("SELECT COUNT(*) FROM testimonials WHERE status='queued'"),
     num("SELECT COUNT(*) FROM bookings WHERE status='pending'"),
+    num("SELECT COUNT(*) FROM leads WHERE status='new'"),
     all<{ id: number; code: string; name: string; room: string; check_in: string; total: number; paid: number }>(
       `SELECT b.id,b.code,g.name,r.name room,b.check_in,b.total,b.paid FROM bookings b JOIN guests g ON g.id=b.guest_id JOIN rooms r ON r.id=b.room_id WHERE b.status='confirmed' AND b.check_in BETWEEN ? AND ? ORDER BY b.check_in LIMIT 8`, t, addDays(t, 7)),
     all<{ id: number; code: string; name: string; room: string; check_out: string }>(
@@ -44,7 +45,7 @@ export async function overview() {
   return {
     collectedAllTime: collectedAllTime - refundedAllTime, refundedAllTime, outstanding, monthRevenue, prevRevenue, collectedThisMonth,
     occupancyNext30: Math.round((nights30 / (activeRooms * 30)) * 100),
-    upcomingCount, awaitingPayment, pendingRefunds, openComplaints, unsentConfirmations, dsrOpen, dsrOverdue, testimonialsQueued, arrivals, departures,
+    upcomingCount, awaitingPayment, newLeads, pendingRefunds, openComplaints, unsentConfirmations, dsrOpen, dsrOverdue, testimonialsQueued, arrivals, departures,
   };
 }
 

@@ -7,6 +7,7 @@ import { createBooking, cancelBooking, completeBooking, addPoints, setConsent, s
 import { segmentGuests } from "@/lib/marketing";
 import { sendBookingConfirmation, sendCancellationEmail, sendMail, syncInbox, unsubLink } from "@/lib/mail";
 import { payoutUpi, UPI_RE } from "@/lib/upi";
+import { cashfreeRefund, cashfreeConfigured } from "@/lib/cashfree";
 import { eraseGuest, runRetention, dsrDueDate } from "@/lib/privacy";
 import { syncChannel } from "@/lib/ical";
 import { decrypt } from "@/lib/crypto";
@@ -29,7 +30,7 @@ export async function createBookingAction(fd: FormData) {
   const r = await createBooking({
     roomId: n(fd, "room_id"), checkIn: s(fd, "check_in"), checkOut: s(fd, "check_out"), adults: n(fd, "adults", 2), children: n(fd, "children", 0),
     guest: { name: s(fd, "name"), phone: s(fd, "phone"), email: s(fd, "email"), aadhaar: s(fd, "aadhaar") || undefined, consentMarketing: b(fd, "consent_marketing"), consentWhatsapp: b(fd, "consent_whatsapp") },
-    source: s(fd, "source") || "direct", services, couponCode: s(fd, "coupon"), redeemPoints: n(fd, "redeem"), paid: n(fd, "paid"), paymentMethod: s(fd, "payment_method") || undefined,
+    source: s(fd, "source") || "direct", plan: s(fd, "plan") === "meals" ? "meals" : "bb", services, couponCode: s(fd, "coupon"), redeemPoints: n(fd, "redeem"), paid: n(fd, "paid"), paymentMethod: s(fd, "payment_method") || undefined,
     notes: s(fd, "notes") || undefined, createdBy: u.id,
     commissionPct: (await db.prepare("SELECT commission_pct c FROM channels WHERE lower(name)=lower(?)").get(s(fd, "source")) as { c: number } | undefined)?.c,
   });
@@ -101,18 +102,26 @@ export async function setRefundUpiAction(fd: FormData) {
 export async function approveRefundAction(fd: FormData) {
   const u = await requireUser("manager");
   const id = n(fd, "id");
-  const r = await db.prepare("SELECT r.*, g.name gname FROM refunds r JOIN bookings b ON b.id=r.booking_id JOIN guests g ON g.id=b.guest_id WHERE r.id=?").get(id) as
-    { id: number; amount: number; upi_id: string | null; status: string; proposed_by: number | null; gname: string; booking_id: number } | undefined;
+  const r = await db.prepare("SELECT r.*, g.name gname, b.payment_ref FROM refunds r JOIN bookings b ON b.id=r.booking_id JOIN guests g ON g.id=b.guest_id WHERE r.id=?").get(id) as
+    { id: number; amount: number; upi_id: string | null; status: string; proposed_by: number | null; gname: string; booking_id: number; payment_ref: string | null } | undefined;
   if (!r || !["proposed", "failed"].includes(r.status)) done("/refunds", undefined, "Refund isn't awaiting approval.");
   if (r!.proposed_by === u.id && u.role !== "owner") done("/refunds", undefined, "Four-eyes rule: someone else must approve a refund you proposed (the owner may approve their own).");
-  if (!r!.upi_id) done("/refunds", undefined, "Add the guest's UPI ID first.");
+  // Online (Cashfree) payments are refunded to the ORIGINAL payment method — no UPI id needed. Everything else needs the guest's UPI id.
+  const viaCashfree = !!r!.payment_ref && cashfreeConfigured();
+  const simulatedCashfree = !!r!.payment_ref && !cashfreeConfigured() && !r!.upi_id;
+  if (!viaCashfree && !simulatedCashfree && !r!.upi_id) done("/refunds", undefined, "Add the guest's UPI ID first (or connect Cashfree for online payments).");
   if (s(fd, "confirm") !== String(r!.amount)) done("/refunds", undefined, "Type the exact refund amount to confirm.");
-  await db.prepare("UPDATE refunds SET status='approved', approved_by=?, decided_at=datetime('now') WHERE id=?").run(u.id, id);
-  const res = await payoutUpi({ upiId: r!.upi_id!, amount: r!.amount, name: r!.gname, reference: "refund-" + id });
+  // Claim atomically so a double-click / two managers can't pay the same refund twice.
+  const claim = await db.prepare("UPDATE refunds SET status='approved', approved_by=?, decided_at=datetime('now') WHERE id=? AND status IN ('proposed','failed')").run(u.id, id);
+  if (claim.changes !== 1) done("/refunds", undefined, "Someone else just handled this refund.");
+  const res = r!.payment_ref && (viaCashfree || simulatedCashfree)
+    ? await cashfreeRefund({ orderId: r!.payment_ref, amount: r!.amount, refundId: "rf-" + id, note: "Booking cancellation refund" })
+    : await payoutUpi({ upiId: r!.upi_id!, amount: r!.amount, name: r!.gname, reference: "refund-" + id });
+  const how = viaCashfree || simulatedCashfree ? "Cashfree (original payment method)" : "UPI";
   if (res.ok) {
     await db.prepare("UPDATE refunds SET status='paid', provider_ref=?, failure_reason=NULL WHERE id=?").run((res.simulated ? "[SIMULATED] " : "") + res.ref, id);
-    await audit(u, "refund_paid", "refund", id, { amount: r!.amount, simulated: !!res.simulated });
-    done("/refunds", res.simulated ? "Approved (SIMULATED payout — no money moved; configure RazorpayX to go live)." : "Approved and paid via UPI.");
+    await audit(u, "refund_paid", "refund", id, { amount: r!.amount, simulated: !!res.simulated, via: how });
+    done("/refunds", res.simulated ? `Approved (SIMULATED ${how} — no money moved; add live credentials to go live).` : `Approved and submitted via ${how}.`);
   }
   await db.prepare("UPDATE refunds SET status='failed', failure_reason=? WHERE id=?").run(res.error, id);
   await audit(u, "refund_failed", "refund", id, res.error);
@@ -133,7 +142,9 @@ export async function saveRoomAction(fd: FormData) {
   if (price <= 0) done("/rooms", undefined, "Price must be positive.");
   if (id) {
     const old = await db.prepare("SELECT base_price FROM rooms WHERE id=?").get(id) as { base_price: number };
-    await db.prepare("UPDATE rooms SET name=?,type=?,capacity=?,base_price=?,description=?,active=? WHERE id=?").run(s(fd, "name"), s(fd, "type"), n(fd, "capacity", 2), price, s(fd, "description"), b(fd, "active") ? 1 : 0, id);
+    const meals = fd.get("meals_price") !== "" && fd.get("meals_price") != null ? n(fd, "meals_price") : null;
+    if (meals != null && meals < price) done("/rooms", undefined, "The all-meals price can't be lower than the bed & breakfast price.");
+    await db.prepare("UPDATE rooms SET name=?,type=?,capacity=?,base_price=?,meals_price=?,base_occupancy=?,max_adults=?,max_children=?,description=?,active=? WHERE id=?").run(s(fd, "name"), s(fd, "type"), n(fd, "capacity", 2), price, meals, n(fd, "base_occupancy", 2), nul(s(fd, "max_adults")) && n(fd, "max_adults"), n(fd, "max_children", 0), s(fd, "description"), b(fd, "active") ? 1 : 0, id);
     await audit(u, "room_updated", "room", id, { price_from: old.base_price, price_to: price });
   } else {
     const r = await db.prepare("INSERT INTO rooms(name,type,capacity,base_price,description) VALUES (?,?,?,?,?)").run(s(fd, "name"), s(fd, "type") || "Standard", n(fd, "capacity", 2), price, s(fd, "description"));
@@ -462,4 +473,19 @@ export async function resetMfaAction(fd: FormData) {
   if (id === u.id) done("/security", undefined, "Use the recovery command for your own account (see README), or ask another owner.");
   await resetMfa(u, id);
   done("/security", "Two-step verification reset. They'll set it up again at next sign-in.");
+}
+
+/* ---------------- callback requests from the website ---------------- */
+export async function updateLeadAction(fd: FormData) {
+  const u = await requireUser();
+  const st = ["new", "contacted", "converted", "closed"].includes(s(fd, "status")) ? s(fd, "status") : "new";
+  await db.prepare("UPDATE leads SET status=?, outcome=?, handled_by=?, handled_at=CASE WHEN ?='new' THEN NULL ELSE datetime('now') END WHERE id=?").run(st, s(fd, "outcome").slice(0, 300), u.id, st, n(fd, "id"));
+  await audit(u, "lead_updated", "lead", n(fd, "id"), { st });
+  done("/leads", "Updated.");
+}
+export async function deleteLeadAction(fd: FormData) {
+  const u = await requireUser("manager");
+  await db.prepare("DELETE FROM leads WHERE id=?").run(n(fd, "id"));
+  await audit(u, "lead_deleted", "lead", n(fd, "id"));
+  done("/leads", "Callback request deleted.");
 }
