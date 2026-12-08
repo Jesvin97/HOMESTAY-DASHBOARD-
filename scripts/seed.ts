@@ -7,7 +7,6 @@ import { db, setSetting } from "../src/lib/db";
 import { hashPassword } from "../src/lib/auth";
 import { createBooking, completeBooking, cancelBooking, recordPayment, storeAadhaar, addPoints } from "../src/lib/bookings";
 import { addDays, today } from "../src/lib/dates";
-import { applyWebsiteConfig } from "../src/lib/websiteConfig";
 
 function verhoeff(b: string) {
   const d = [[0,1,2,3,4,5,6,7,8,9],[1,2,3,4,0,6,7,8,9,5],[2,3,4,0,1,7,8,9,5,6],[3,4,0,1,2,8,9,5,6,7],[4,0,1,2,3,9,5,6,7,8],[5,9,8,7,6,0,4,3,2,1],[6,5,9,8,7,1,0,4,3,2],[7,6,5,9,8,2,1,0,4,3],[8,7,6,5,9,3,2,1,0,4],[9,8,7,6,5,4,3,2,1,0]];
@@ -24,17 +23,23 @@ async function main() {
   const creds: [string, string, string][] = [["owner", email, process.env.SEED_PASSWORD || rp()], ["manager", "manager@example.com", process.env.SEED_PASSWORD || rp()], ["staff", "staff@example.com", process.env.SEED_PASSWORD || rp()]];
   for (const [role, em, pw] of creds) await db.prepare("INSERT INTO users(email,name,password_hash,role,must_change_password) VALUES (?,?,?,?,1)").run(em, role[0].toUpperCase() + role.slice(1) + " (demo)", await hashPassword(pw), role);
 
-  for (const [k, v] of Object.entries({ property_phone: "+91 90000 00000", property_email: "bookings@example.com", gst_number: "00DEMO0000A1Z0", grievance_officer_name: "Demo Officer", grievance_officer_email: "privacy@example.com" })) await setSetting(k, v);
+  for (const [k, v] of Object.entries({ property_name: "Misty Hills Homestay (DEMO)", property_phone: "+91 90000 00000", property_email: "bookings@example.com", gst_number: "00DEMO0000A1Z0", grievance_officer_name: "Demo Officer", grievance_officer_email: "privacy@example.com" })) await setSetting(k, v);
 
-  // Rooms, rate plans, add-ons, coupons, cancellation policy, GST: identical to the live website so both quote the same price.
-  await applyWebsiteConfig();
-  const rooms = (await db.prepare("SELECT id,name FROM rooms ORDER BY id").all()) as { id: number; name: string }[];
-  for (const [i, u] of ["house-front", "room-teak-bed", "verandah", "courtyard", "kitchen"].entries())
-    await db.prepare("INSERT INTO photos(room_id,url,caption,is_hero,sort) VALUES (?,?,?,?,?)").run(i === 0 || i === 4 ? null : Math.min(i, 4), `https://picsum.photos/seed/${u}/640/420`, `Demo photo: ${u}`, i === 0 ? 1 : 0, i);
+  const rooms = [["Tea Estate Suite", "Suite", 4, 6500], ["Garden Deluxe", "Deluxe", 3, 4200], ["Valley View Room", "Deluxe", 2, 3800], ["Cosy Standard", "Standard", 2, 2400], ["Family Cottage", "Cottage", 6, 8200]] as const;
+  for (const r of rooms) await db.prepare("INSERT INTO rooms(name,type,capacity,base_price,description) VALUES (?,?,?,?,?)").run(...r, "Demo room description.");
+  const y = new Date().getUTCFullYear();
+  for (let id = 1; id <= rooms.length; id++) {
+    const base = rooms[id - 1][3];
+    await db.prepare("INSERT INTO room_rates(room_id,label,start_date,end_date,price,priority) VALUES (?,?,?,?,?,1)").run(id, "Peak (Oct–Jan)", `${y}-10-15`, `${y + 1}-01-15`, Math.round(base * 1.4));
+    await db.prepare("INSERT INTO room_rates(room_id,label,start_date,end_date,price,priority) VALUES (?,?,?,?,?,1)").run(id, "Monsoon off-season", `${y}-06-15`, `${y}-09-15`, Math.round(base * 0.75));
+  }
+  for (const [i, u] of ["tea-estate", "valley-view", "garden", "cottage", "dining"].entries())
+    await db.prepare("INSERT INTO photos(room_id,url,caption,is_hero,sort) VALUES (?,?,?,?,?)").run(i < 4 ? Math.min(i + 1, 5) : null, `https://picsum.photos/seed/${u}/640/420`, `Demo photo: ${u}`, i === 0 ? 1 : 0, i);
   await db.prepare("INSERT INTO providers(name,category,phone,commission_pct) VALUES ('Raju Jeep Safaris','Jeep','+91 90000 00001',10),('Estate Guide Co-op','Guide','+91 90000 00002',0),('Hilltop Kitchen','Dining','+91 90000 00003',5)").run();
-  await db.prepare("UPDATE services SET provider_id=1 WHERE slug='pickup'").run();
-  await db.prepare("UPDATE services SET provider_id=3 WHERE slug='dinner'").run();
-  await db.prepare("INSERT INTO coupons(code,description,type,value,min_nights,weekdays_only,room_types,max_uses,terms) VALUES ('MIDWEEK15','Sun–Thu stays (demo)','percent',15,2,1,'Heritage,Cottage',50,'Sun–Thu nights only.')").run();
+  await db.prepare("INSERT INTO services(name,category,price,unit,included,provider_id) VALUES ('Tea estate walk','Activity',0,'per person',1,2),('Jeep ride to viewpoint','Activity',1800,'per jeep',0,1),('Candle-light dinner','Dining',1500,'per couple',0,3),('Breakfast','Dining',0,'per person',1,NULL),('Bonfire evening','Activity',600,'per group',0,NULL)").run();
+  await db.prepare("INSERT INTO coupons(code,description,type,value,max_discount,min_nights,valid_to,per_guest_once,first_time_only,terms) VALUES ('WELCOME10','First stay offer','percent',10,1500,2,?,1,1,'Min 2 nights. First-time guests only.')").run(addDays(today(), 120));
+  await db.prepare("INSERT INTO coupons(code,description,type,value,min_nights,valid_to,terms) VALUES ('MONSOON500','Off-season flat discount','flat',500,1,?,'Valid for monsoon-season stays.')").run(addDays(today(), 60));
+  await db.prepare("INSERT INTO coupons(code,description,type,value,min_nights,weekdays_only,room_types,max_uses,terms) VALUES ('MIDWEEK15','Sun–Thu stays','percent',15,2,1,'Deluxe,Standard',50,'Sun–Thu nights only, Deluxe/Standard rooms.')").run();
   await db.prepare("INSERT INTO coupons(code,description,type,value,min_nights,valid_to,active,terms) VALUES ('OLDDEAL','Expired + disabled example','percent',20,1,?,0,'Disabled.')").run(addDays(today(), -30));
   await db.prepare("INSERT INTO channels(name,commission_pct) VALUES ('airbnb',3),('booking_com',15),('makemytrip',18)").run();
 
@@ -52,7 +57,7 @@ async function main() {
     const past = co <= T, inhouse = ci <= T && co > T;
     const mode = past || inhouse ? "full" : rnd() < 0.55 ? "full" : rnd() < 0.65 ? "partial" : "none";
     const r = await createBooking({
-      roomId: rooms[Math.floor(rnd() * 3)].id, checkIn: ci, checkOut: co, adults: 2, children: 0, source: sources[Math.floor(rnd() * sources.length)],
+      roomId: 1 + Math.floor(rnd() * rooms.length), checkIn: ci, checkOut: co, adults: 2, children: 0, source: sources[Math.floor(rnd() * sources.length)],
       guest: { name, phone: `+91900001${String(1000 + gi).slice(-4)}`, email: `demo.guest${gi}@example.com`, consentMarketing: gi % 3 !== 0, consentWhatsapp: gi % 2 === 0 },
       paid: mode === "full" ? 1e9 : 0, paymentMethod: "upi",
     });
@@ -101,7 +106,6 @@ async function main() {
   await db.prepare("INSERT INTO dsr_requests(requester,type,due_date,status,completed_at,notes) VALUES (?,?,?,'done',datetime('now'),?)").run("Demo requester 3", "withdraw_consent", addDays(T, -10), "Closed: consent withdrawn");
   await db.prepare("INSERT INTO breaches(discovered_at,description,data_affected,people_affected,authority_notified,individuals_notified,remediation) VALUES (?,?,?,?,1,0,?)").run(addDays(T, -40), "DEMO: staff laptop lost (encrypted)", "Names, phones", 0, "Laptop remote-wiped");
   await db.prepare("INSERT INTO room_blocks(room_id,start_date,end_date,reason,source) VALUES (2,?,?,'Repainting','manual')").run(addDays(T, 40), addDays(T, 43));
-  await db.prepare("INSERT INTO leads(kind,name,phone,note,consent,status) VALUES ('callback','Demo Lead One','9000000101','Wants to know about the whole home for a reunion',1,'new'),('callback','Demo Lead Two','9000000102','Asked about Diwali dates',1,'contacted'),('callback','Demo Lead Three','9000000103','',1,'converted')").run();
 
   console.log(`Seeded ${n} demo bookings: ${JSON.stringify(stat)}\n`);
   console.log("Demo logins (each must change password, then set up an authenticator app):");

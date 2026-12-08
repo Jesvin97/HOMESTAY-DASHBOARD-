@@ -16,3 +16,16 @@
 14. **Production owner account** — want a `create-owner` script (clean start, no demo data)? *Default: use seed then delete demo rows, or I add the script on request.*
 15. **Who are Kevin and Jesvin in the project** (roles)? I emailed both a project summary (no secrets). Tell me if either should get dashboard logins, and with what role.
 16. **Email notifications to the owner** (new pending booking, refund awaiting approval, overdue DSR) — want them? Currently shown on the Overview only.
+
+
+## Added with the website connection (rehoboth-stays.vercel.app)
+17. **Website repository access.** I can't see the website's code, Vercel project or Cashfree account. Who owns them? Easiest: add me (this session) to the website repo, or have its developer copy `website-integration/` (INTEGRATION.md has 5-minute instructions).
+18. **Does the website already store bookings somewhere?** Its privacy notice mentions Cloudflare for the database. If it already holds real bookings in a D1, tell me its schema: either (a) switch the website to this dashboard (recommended, one source of truth; any existing bookings need a one-time import) or (b) point the dashboard at that D1 (needs its schema). *Default assumed: (a), nothing to migrate.*
+19. **Real content/prices.** The live site still has placeholders (`[Heritage Room]`, `₹[PRICE]`, `+91 [PHONE]`, `[Region]`). The dashboard holds the website's *sample* prices (₹4,500 / 5,500 / 7,800 / 21,000; all-meals +1,700 / +1,900 / +2,800 / +7,000; extra adult ₹1,200). Please confirm or give real ones; edit in Rooms.
+20. **Refunds: manual or automatic?** I set guest online cancellations to **wait for a manager** (your "human in the loop" rule). The website's wording says refunds are sent automatically. Which do you want? (Settings → automatic refunds.)
+21. **Hold time.** A website guest's dates are held 25 minutes while they pay (Cashfree order should expire at 16). OK?
+22. **EARLY30 really needs 30+ days ahead** now. The website's own price box doesn't check this, so the dashboard will reject EARLY30 for late bookings. OK, or should it apply to any date?
+23. **GST 5% on everything** (rooms + add-ons) mirrors the website's calculator. Please confirm with the accountant (slab rules differ for tariffs above ₹7,500 — the Whole Home).
+24. **Cashfree.** Need App ID + Secret (sandbox first) to turn on live refunds to the original payment method; the dashboard refund call follows Cashfree's v2023-08-01 API but is untested against a real account.
+25. **Whole Home** blocks all rooms and any room blocks the Whole Home — correct?
+26. **Existing guests/loyalty on the website?** None seen. Should website guests auto-join the loyalty programme (welcome bonus is on)?

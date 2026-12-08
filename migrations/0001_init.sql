@@ -1,4 +1,4 @@
--- Homestay Desk schema (Cloudflare D1 / SQLite). Fresh database: apply this, then 0002.
+-- Homestay Desk schema (Cloudflare D1 / SQLite). Apply with: npx wrangler d1 execute <DB> --remote --file=migrations/0001_init.sql
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
   password_hash TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'staff', -- owner | manager | staff
@@ -123,11 +123,6 @@ CREATE TABLE IF NOT EXISTS breaches (
   id INTEGER PRIMARY KEY, discovered_at TEXT NOT NULL, description TEXT NOT NULL, data_affected TEXT,
   people_affected INTEGER, authority_notified INTEGER NOT NULL DEFAULT 0, individuals_notified INTEGER NOT NULL DEFAULT 0,
   remediation TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now'))
-);
-CREATE TABLE IF NOT EXISTS leads (
-  id INTEGER PRIMARY KEY, kind TEXT NOT NULL DEFAULT 'callback', name TEXT NOT NULL, phone TEXT NOT NULL, note TEXT,
-  consent INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT 'website', status TEXT NOT NULL DEFAULT 'new', -- new | contacted | converted | closed
-  handled_by INTEGER, outcome TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')), handled_at TEXT
 );
 CREATE TABLE IF NOT EXISTS channels (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, commission_pct REAL NOT NULL DEFAULT 0,

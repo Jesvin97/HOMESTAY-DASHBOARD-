@@ -10,7 +10,6 @@ export default async function Overview({ searchParams }: { searchParams: Promise
   const delta = o.prevRevenue ? Math.round(((o.monthRevenue - o.prevRevenue) / o.prevRevenue) * 100) : null;
   const actions = [
     o.awaitingPayment && { href: "/bookings?view=upcoming", t: `${o.awaitingPayment} booking(s) awaiting full payment (not confirmed yet)` },
-    o.newLeads && { href: "/leads", t: `${o.newLeads} new callback request(s) from the website` },
     o.pendingRefunds && { href: "/refunds", t: `${o.pendingRefunds} refund(s) awaiting your approval` },
     o.unsentConfirmations && { href: "/bookings?filter=unsent", t: `${o.unsentConfirmations} booking(s) where the confirmation email hasn't gone out` },
     o.openComplaints && { href: "/inbox", t: `${o.openComplaints} open complaint(s)` },

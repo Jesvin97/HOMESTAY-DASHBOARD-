@@ -53,3 +53,15 @@ Verification now in the repo:
 - Refund payouts are **simulated** until RazorpayX credentials are set; the live adapter is unverified against a real account.
 - IMAP/SMTP don't run on Cloudflare Workers (use Resend + Email Routing webhook).
 - Booking state changes are not yet written to `audit_log` for website-created bookings beyond the creation event.
+
+
+## D. Website integration review (two parallel builds were merged)
+Another session had built a signed website API on the same branch while I built a simpler one. I kept **their** implementation (signed + replay-proof requests, hold/order/release, auto-refund on a lost race) and layered on what mine had found missing. Findings against the live website's own JavaScript:
+| # | Severity | Defect | Fix |
+|---|---|---|---|
+| 25 | High | Booking IDs were `HS-2611-XXXXXX`; the website's cancel page only accepts `RS-XXXXXX` → **no guest could ever cancel online** | IDs are now `RS-` + 6 chars (unique, collision-retried) |
+| 26 | High | Online cancellation **auto-refunded by default**, against the owner's "everything has a human in the loop" rule | Default is now manager approval; automatic refunds are an opt-in setting |
+| 27 | Med | Room limits were only a total head-count; the website enforces adults/children separately (e.g. 4 adults accepted in a 3-adult room) | Per-room max adults / max children, same messages as the website |
+| 28 | Med | "EARLY30 — booked 30+ days ahead" gave the discount for any date | New coupon rule *book N+ days ahead*; EARLY30 = 30 |
+| 29 | Low | Website kit would have sent `+91 98765 43210` style phones the dashboard rejects | Kit normalises to 10 digits |
+Verified by: `tests/parity.test.mts` (price == website formula, 3,000+ combos), `tests/website-kit.test.mts` (kit ⇄ real handlers), `tests/online.test.mts` (their flow tests, kept) and the live-server e2e (signed API ⇄ dashboard screens).

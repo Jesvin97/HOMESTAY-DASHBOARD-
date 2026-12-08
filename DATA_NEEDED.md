@@ -70,3 +70,15 @@ Grievance Officer; retention periods (Aadhaar days after check-out; financial re
 
 ## 18. Hosting & domain
 Cloudflare account; domain on Cloudflare DNS (or tell me where it is); custom hostname for the dashboard (e.g. desk.yourdomain.in). **B**
+
+
+## 19. Website connection (rehoboth-stays.vercel.app)
+| Need | Why | Where | |
+|---|---|---|---|
+| `WEBSITE_API_SECRET` (random ≥32 chars) — same value on the website as `DASHBOARD_API_SECRET` | Signs every website→dashboard call | Dashboard secret + website env | B |
+| Public URL of the deployed dashboard (e.g. `https://desk.yourdomain.in`) | `DASHBOARD_API_URL` on the website | Website env | B |
+| Cashfree **App ID + Secret** (sandbox then live) | Refunds to the original payment method | `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY`, `CASHFREE_ENV` | B for live refunds |
+| Website developer to copy `website-integration/` and wire the Cashfree checkout (see its header comment) | Website then reads availability/prices/cancel from the dashboard | Website repo | B |
+| **Real** room names, descriptions, prices, all-meals supplements, add-on prices, experiences (the site still has `₹[PRICE]` placeholders) | Guests pay what the dashboard computes | Rooms / Services | B |
+| Real phone, email, WhatsApp number, address, GSTIN, house rules, privacy-notice version | Shown on the website / invoices | Settings + website | B |
+| Decision: refunds manual or automatic (QUESTIONS #20) | Money moves | Settings | B |

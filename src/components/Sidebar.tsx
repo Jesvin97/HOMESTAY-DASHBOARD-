@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 const NAV: { group: string; items: { href: string; label: string }[] }[] = [
   { group: "Run the stay", items: [
     { href: "/", label: "Overview" }, { href: "/bookings", label: "Bookings" }, { href: "/calendar", label: "Availability" },
-    { href: "/guests", label: "Guests" }, { href: "/refunds", label: "Refunds (UPI)" }, { href: "/inbox", label: "Inbox & complaints" }, { href: "/leads", label: "Callback requests" } ] },
+    { href: "/guests", label: "Guests" }, { href: "/refunds", label: "Refunds (UPI)" }, { href: "/inbox", label: "Inbox & complaints" } ] },
   { group: "Grow", items: [
     { href: "/reports", label: "Reports" }, { href: "/coupons", label: "Coupons" }, { href: "/loyalty", label: "Loyalty" },
     { href: "/marketing", label: "Email marketing" }, { href: "/testimonials", label: "Testimonials" } ] },

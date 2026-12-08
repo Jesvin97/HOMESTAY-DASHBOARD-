@@ -1,12 +1,7 @@
-import { NextResponse } from "next/server";
-import { gate, readJson } from "@/lib/publicApi";
-import { createLead } from "@/lib/website";
+import { signedRoute, str } from "@/lib/publicRoute";
+import { createLead } from "@/lib/onlineBookings";
 
-/** POST {kind:"callback", name, phone, note, consent:true} — the website's "call me back" form. */
+/** POST /api/public/leads {name, phone, note, consent, noticeVersion} -> a "request a callback" from the website. */
 export async function POST(req: Request) {
-  const blocked = gate(req, "lead", 20); if (blocked) return blocked;
-  const b = await readJson(req);
-  const r = await createLead({ kind: String(b?.kind || "callback"), name: String(b?.name || ""), phone: String(b?.phone || ""), note: b?.note ? String(b.note) : "", consent: b?.consent === true });
-  const { status, ...rest } = r;
-  return NextResponse.json(rest, { status });
+  return signedRoute(req, async ({ body }) => createLead({ name: str(body.name, 100), phone: str(body.phone, 20).replace(/\D/g, ""), note: str(body.note, 300), consent: body.consent === true, noticeVersion: str(body.noticeVersion, 40) }));
 }
