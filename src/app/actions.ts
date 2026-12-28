@@ -439,7 +439,7 @@ export async function saveSettingsAction(fd: FormData) {
   const u = await requireUser("owner");
   const num = (k: string, min: number, max: number) => { const v = Number(s(fd, k)); return Number.isFinite(v) && v >= min && v <= max ? String(v) : null; };
   const bad: string[] = [];
-  const text = ["property_name", "property_phone", "property_email", "registration_no", "instagram_url", "facebook_url", "maps_url", "gst_number", "grievance_officer_name", "grievance_officer_email"];
+  const text = ["property_name", "property_phone", "property_email", "registration_no", "checkin_time", "checkout_time", "instagram_url", "facebook_url", "maps_url", "gst_number", "grievance_officer_name", "grievance_officer_email"];
   for (const k of text) if (fd.has(k)) await setSetting(k, s(fd, k).slice(0, 200));
   if (fd.has("gst_mode")) { const m = s(fd, "gst_mode"); if (["slab", "flat", "none"].includes(m)) await setSetting("gst_mode", m); else bad.push("GST method"); }
   for (const [k, lo, hi, label] of [["web_hold_minutes", 5, 120, "Website hold minutes"], ["extra_adult_per_night", 0, 100000, "Extra adult per night"], ["gst_flat_pct", 0, 28, "Flat GST %"], ["gateway_fee_pct", 0, 10, "Payment gateway fee %"], ["services_gst_pct", 0, 28, "GST % on services"], ["aadhaar_retention_days", 0, 365, "Aadhaar retention days"], ["data_retention_years", 1, 20, "Financial retention years"], ["payment_hold_hours", 1, 168, "Payment hold hours"]] as const) {

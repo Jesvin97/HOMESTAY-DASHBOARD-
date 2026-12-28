@@ -19,6 +19,8 @@ export default async function Settings({ searchParams }: { searchParams: Promise
             <Field label="Property name"><input name="property_name" defaultValue={s.property_name} className={inputCls} /></Field>
             <Field label="Guest phone"><input name="property_phone" defaultValue={s.property_phone} className={inputCls} /></Field>
             <Field label="Business email"><input name="property_email" defaultValue={s.property_email} className={inputCls} /></Field>
+            <Field label="Check-in time" hint="Shown on the website, e.g. 2 pm."><input name="checkin_time" defaultValue={s.checkin_time} className={inputCls} /></Field>
+            <Field label="Check-out time" hint="Shown on the website, e.g. 12 noon."><input name="checkout_time" defaultValue={s.checkout_time} className={inputCls} /></Field>
             <Field label="Registration number" hint="Shown on the website footer and checkout, e.g. your Kerala Tourism homestay registration."><input name="registration_no" defaultValue={s.registration_no} className={inputCls} /></Field>
             <Field label="Instagram link"><input name="instagram_url" defaultValue={s.instagram_url} placeholder="https://instagram.com/..." className={inputCls} /></Field>
             <Field label="Facebook link"><input name="facebook_url" defaultValue={s.facebook_url} placeholder="https://facebook.com/..." className={inputCls} /></Field>

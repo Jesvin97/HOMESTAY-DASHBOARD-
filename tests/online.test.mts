@@ -308,5 +308,7 @@ test("the public catalog carries the owner's room descriptions, https photos onl
   assert.equal(room.description, "A quiet room.");
   assert.deepEqual(room.photos, [{ url: "https://example.com/a.jpg", caption: "A" }]);
   assert.equal(c.property.registration, "REG-1");
+  assert.equal(c.property.checkIn, "2 pm"); // owner-editable defaults
+  assert.equal(c.property.checkOut, "12 noon");
   assert.equal(c.property.maps, ""); // not https: not published
 });

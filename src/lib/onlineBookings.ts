@@ -54,6 +54,7 @@ export async function publicCatalog() {
   return {
     ok: true as const,
     property: {
+      checkIn: (await getSetting("checkin_time")) || "2 pm", checkOut: (await getSetting("checkout_time")) || "12 noon",
       registration: (await getSetting("registration_no")) || "", instagram: https(await getSetting("instagram_url")), facebook: https(await getSetting("facebook_url")), maps: https(await getSetting("maps_url")),
     },
     rooms: rooms.map((r) => ({ slug: r.slug, description: r.description?.trim() || "", photos: photos.filter((p) => p.room_id === r.id && https(p.url)).map((p) => ({ url: p.url, caption: p.caption ?? "" })) })),
