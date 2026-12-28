@@ -48,8 +48,15 @@ function checkStay(s: Stay): string | null {
 export async function publicCatalog() {
   const services = await db.prepare("SELECT COALESCE(code,'svc-'||id) code, name, price, unit FROM services WHERE active=1 AND included=0 ORDER BY id").all<{ code: string; name: string; price: number; unit: string | null }>();
   const mode = await getSetting("gst_mode");
+  const rooms = await db.prepare("SELECT id, slug, description FROM rooms WHERE active=1 AND slug IS NOT NULL ORDER BY id").all<{ id: number; slug: string; description: string | null }>();
+  const photos = await db.prepare("SELECT room_id, url, caption FROM photos WHERE room_id IS NOT NULL ORDER BY is_hero DESC, sort, id").all<{ room_id: number; url: string; caption: string | null }>();
+  const https = (u: string) => (/^https:\/\//i.test(u) ? u : ""); // only https links reach the public site
   return {
     ok: true as const,
+    property: {
+      registration: (await getSetting("registration_no")) || "", instagram: https(await getSetting("instagram_url")), facebook: https(await getSetting("facebook_url")), maps: https(await getSetting("maps_url")),
+    },
+    rooms: rooms.map((r) => ({ slug: r.slug, description: r.description?.trim() || "", photos: photos.filter((p) => p.room_id === r.id && https(p.url)).map((p) => ({ url: p.url, caption: p.caption ?? "" })) })),
     services: services.map((x) => ({ code: x.code, name: x.name, price: x.price, unit: x.unit ?? "" })),
     gst: { mode, flatPct: Number(await getSetting("gst_flat_pct")) || 0 },
     gatewayFeePct: Number(await getSetting("gateway_fee_pct")) || 0,

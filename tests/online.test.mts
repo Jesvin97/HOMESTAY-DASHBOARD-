@@ -296,3 +296,17 @@ test("the public catalog lists only the add-ons the owner has set up", async () 
   assert.deepEqual(c.services.map((s) => s.code).sort(), ["cooking", "dinner", "pickup", "spa"]); // the test fixture's four
   assert.equal(c.cancellation[0].refundPct, 75);
 });
+
+test("the public catalog carries the owner's room descriptions, https photos only, and the property links", async () => {
+  const { setSetting } = await import("../src/lib/db");
+  const r = await db.prepare("SELECT id FROM rooms WHERE slug='room-1'").get<{ id: number }>();
+  await db.prepare("UPDATE rooms SET description='A quiet room.' WHERE id=?").run(r!.id);
+  await db.prepare("INSERT INTO photos(room_id,url,caption) VALUES (?,?,?),(?,?,?)").run(r!.id, "https://example.com/a.jpg", "A", r!.id, "javascript:alert(1)", "bad");
+  await setSetting("registration_no", "REG-1"); await setSetting("maps_url", "http://insecure.example");
+  const c = await O.publicCatalog();
+  const room = c.rooms.find((x) => x.slug === "room-1")!;
+  assert.equal(room.description, "A quiet room.");
+  assert.deepEqual(room.photos, [{ url: "https://example.com/a.jpg", caption: "A" }]);
+  assert.equal(c.property.registration, "REG-1");
+  assert.equal(c.property.maps, ""); // not https: not published
+});

@@ -288,6 +288,10 @@ const DEFAULT_SETTINGS: Record<string, string> = {
   property_name: "Your Homestay",
   property_phone: "",
   property_email: "",
+  registration_no: "", // e.g. Kerala Tourism homestay registration number, shown on the website
+  instagram_url: "",
+  facebook_url: "",
+  maps_url: "",
   gst_number: "",
   gst_mode: "slab", // slab | flat | none (CONFIRM THE RATE WITH THE ACCOUNTANT)
   gst_flat_pct: "12",

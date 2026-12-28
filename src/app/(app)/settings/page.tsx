@@ -19,6 +19,10 @@ export default async function Settings({ searchParams }: { searchParams: Promise
             <Field label="Property name"><input name="property_name" defaultValue={s.property_name} className={inputCls} /></Field>
             <Field label="Guest phone"><input name="property_phone" defaultValue={s.property_phone} className={inputCls} /></Field>
             <Field label="Business email"><input name="property_email" defaultValue={s.property_email} className={inputCls} /></Field>
+            <Field label="Registration number" hint="Shown on the website footer and checkout, e.g. your Kerala Tourism homestay registration."><input name="registration_no" defaultValue={s.registration_no} className={inputCls} /></Field>
+            <Field label="Instagram link"><input name="instagram_url" defaultValue={s.instagram_url} placeholder="https://instagram.com/..." className={inputCls} /></Field>
+            <Field label="Facebook link"><input name="facebook_url" defaultValue={s.facebook_url} placeholder="https://facebook.com/..." className={inputCls} /></Field>
+            <Field label="Google Maps link"><input name="maps_url" defaultValue={s.maps_url} placeholder="https://maps.google.com/..." className={inputCls} /></Field>
             <Field label="GSTIN (if registered)"><input name="gst_number" defaultValue={s.gst_number} className={inputCls} /></Field>
             <Field label="GST method" hint="Slab = 0% up to ₹1,000/night, 12% to ₹7,500, 18% above. Confirm with your CA."><select name="gst_mode" defaultValue={s.gst_mode} className={inputCls}><option value="slab">Slab by nightly rate</option><option value="flat">Flat %</option><option value="none">Not registered (no GST)</option></select></Field>
             <div className="grid grid-cols-2 gap-2"><Field label="Flat GST %"><input name="gst_flat_pct" defaultValue={s.gst_flat_pct} className={inputCls} /></Field><Field label="GST % on services"><input name="services_gst_pct" defaultValue={s.services_gst_pct} className={inputCls} /></Field></div>
