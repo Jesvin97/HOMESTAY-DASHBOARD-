@@ -27,6 +27,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         <Card title="Cancellation & refund policy (drives UPI refund amounts)">
           <p className="mb-2 text-xs text-slate-500">If cancelled at least N days before check-in → refund X% of amount paid. Leave a row blank to skip.</p>
           {rows.map((r, i) => <div key={i} className="mb-2 flex items-center gap-2 text-sm">≥<input name={`p${i}d`} type="number" min={0} defaultValue={r.daysBefore} className={inputCls + " w-20"} />days before → <input name={`p${i}r`} type="number" min={0} max={100} defaultValue={r.refundPct} className={inputCls + " w-20"} />% refund</div>)}
+          <Field label="Payment gateway fee kept from refunds (%)" hint="Deducted from every refund and shown to guests on the website's policy and checkout. Use your Cashfree rate."><input name="gateway_fee_pct" type="number" min={0} max={10} step="0.01" defaultValue={s.gateway_fee_pct} className={inputCls} /></Field>
           <p className="text-xs text-slate-500">Always include a row with 0 days, otherwise late cancellations default to 0%.</p>
         </Card>
         <Card title="Booking holds">

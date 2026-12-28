@@ -138,5 +138,9 @@ export async function refundFor(checkIn: string, paid: number, asOf = today()) {
   const tiers = (JSON.parse(await getSetting("cancellation_policy") || "[]") as PolicyTier[]).sort((a, b) => b.daysBefore - a.daysBefore);
   const days = nightsBetween(asOf, checkIn);
   const tier = tiers.find((t) => days >= t.daysBefore) ?? { daysBefore: 0, refundPct: 0 };
-  return { pct: tier.refundPct, amount: Math.round((paid * tier.refundPct) / 100), days, note: `${days} day(s) before check-in → ${tier.refundPct}% refund per policy` };
+  // The payment gateway's fee is not returned to us, so it comes off the refund (only when something is refunded).
+  const feePct = Number(await getSetting("gateway_fee_pct")) || 0;
+  const fee = tier.refundPct > 0 ? Math.round((paid * feePct) / 100) : 0;
+  const amount = Math.max(0, Math.round((paid * tier.refundPct) / 100) - fee);
+  return { pct: tier.refundPct, amount, fee, days, note: `${days} day(s) before check-in → ${tier.refundPct}% refund per policy${fee ? `, less ₹${fee} payment gateway fee (${feePct}%)` : ""}` };
 }

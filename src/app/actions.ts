@@ -442,7 +442,7 @@ export async function saveSettingsAction(fd: FormData) {
   const text = ["property_name", "property_phone", "property_email", "gst_number", "grievance_officer_name", "grievance_officer_email"];
   for (const k of text) if (fd.has(k)) await setSetting(k, s(fd, k).slice(0, 200));
   if (fd.has("gst_mode")) { const m = s(fd, "gst_mode"); if (["slab", "flat", "none"].includes(m)) await setSetting("gst_mode", m); else bad.push("GST method"); }
-  for (const [k, lo, hi, label] of [["web_hold_minutes", 5, 120, "Website hold minutes"], ["extra_adult_per_night", 0, 100000, "Extra adult per night"], ["gst_flat_pct", 0, 28, "Flat GST %"], ["services_gst_pct", 0, 28, "GST % on services"], ["aadhaar_retention_days", 0, 365, "Aadhaar retention days"], ["data_retention_years", 1, 20, "Financial retention years"], ["payment_hold_hours", 1, 168, "Payment hold hours"]] as const) {
+  for (const [k, lo, hi, label] of [["web_hold_minutes", 5, 120, "Website hold minutes"], ["extra_adult_per_night", 0, 100000, "Extra adult per night"], ["gst_flat_pct", 0, 28, "Flat GST %"], ["gateway_fee_pct", 0, 10, "Payment gateway fee %"], ["services_gst_pct", 0, 28, "GST % on services"], ["aadhaar_retention_days", 0, 365, "Aadhaar retention days"], ["data_retention_years", 1, 20, "Financial retention years"], ["payment_hold_hours", 1, 168, "Payment hold hours"]] as const) {
     if (!fd.has(k)) continue; const v = num(k, lo, hi); if (v === null) bad.push(`${label} (${lo}–${hi})`); else await setSetting(k, v);
   }
   if (fd.has("auto_refund_present")) await setSetting("auto_refund_online", fd.has("auto_refund_online") ? "1" : "0");

@@ -1,4 +1,4 @@
-import { db, setSetting } from "./db";
+import { db, getSetting, setSetting } from "./db";
 
 /**
  * The rooms, add-ons and coupons the website sells, loaded into the dashboard so both show the same things.
@@ -13,12 +13,8 @@ const ROOMS = [1, 2, 3].map((n) => ({
 /** All three rooms together. Its price is NOT stored: it is the sum of the rooms' rates for each night (see rateTable in pricing.ts). */
 export const WEBSITE_ROOMS = [...ROOMS, { slug: "whole-home", name: "Whole Home", type: "Whole home", capacity: 12, base_occupancy: 6, max_adults: 6, max_children: 6, base_price: 0, meals_extra: 0, blocks_all: 1 }];
 
-export const WEBSITE_SERVICES = [
-  { code: "pickup", name: "Airport pickup", price: 1800, unit: "one way" },
-  { code: "dinner", name: "Candlelight dinner", price: 2500, unit: "for two" },
-  { code: "cooking", name: "Cooking class", price: 1200, unit: "per stay" },
-  { code: "spa", name: "Ayurveda massage", price: 2200, unit: "60 min" },
-] as const;
+/** No extra services are sold. The owner adds any in the dashboard (Services) and the website lists them from there. */
+export const WEBSITE_SERVICES: readonly { code: string; name: string; price: number; unit: string }[] = [];
 
 export const WEBSITE_COUPONS = [
   { code: "DIRECT10", description: "10% off when you book on our website", type: "percent", value: 10, min_nights: 1, min_days_ahead: 0 },
@@ -42,6 +38,8 @@ export async function seedWebsiteCatalog() {
     await db.prepare("INSERT INTO coupons(code,description,type,value,min_nights,min_days_ahead,active) VALUES (?,?,?,?,?,?,1)").run(c.code, c.description, c.type, c.value, c.min_nights, c.min_days_ahead);
   }
   // Tax and booking rules that match what the website showed (flat GST: CONFIRM THE RATE WITH THE ACCOUNTANT).
+  // Placeholder gateway fee (check Cashfree's pricing); the owner sets the real % in Settings. Only filled in while still unset.
+  if (!Number(await getSetting("gateway_fee_pct"))) await setSetting("gateway_fee_pct", "2");
   for (const [k, v] of Object.entries({ gst_mode: "flat", gst_flat_pct: "5", services_gst_pct: "5", extra_adult_per_night: "1200", web_hold_minutes: "25", auto_refund_online: "0", booking_prefix: "RS" })) {
     await setSetting(k, v);
   }

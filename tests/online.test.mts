@@ -277,3 +277,22 @@ test("signed requests: valid ones pass; tampered, wrong-key, expired and replaye
 });
 
 test.after(() => server.close());
+
+test("the payment gateway fee comes off a refund, and only when something is refunded", async () => {
+  const { setSetting } = await import("../src/lib/db");
+  const { refundFor } = await import("../src/lib/pricing");
+  const { addDays, today } = await import("../src/lib/dates");
+  await setSetting("gateway_fee_pct", "2");
+  try {
+    const early = await refundFor(addDays(today(), 40), 10000); // 75% = 7500, less 2% of 10000 = 200
+    assert.equal(early.amount, 7300);
+    const late = await refundFor(addDays(today(), 1), 10000); // no refund tier: nothing, and no fee charged on nothing
+    assert.equal(late.amount, 0);
+  } finally { await setSetting("gateway_fee_pct", "0"); }
+});
+
+test("the public catalog lists only the add-ons the owner has set up", async () => {
+  const c = await O.publicCatalog();
+  assert.deepEqual(c.services.map((s) => s.code).sort(), ["cooking", "dinner", "pickup", "spa"]); // the test fixture's four
+  assert.equal(c.cancellation[0].refundPct, 75);
+});

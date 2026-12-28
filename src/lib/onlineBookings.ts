@@ -23,7 +23,7 @@ const roomBySlug = (slug: string) => db.prepare("SELECT id,slug,name,capacity,ba
 async function servicesFromCodes(codes: string[] | undefined): Promise<{ id: number; qty: number }[] | null> {
   const out: { id: number; qty: number }[] = [];
   for (const code of [...new Set(codes ?? [])]) {
-    const r = await db.prepare("SELECT id FROM services WHERE code=? AND active=1").get<{ id: number }>(code);
+    const r = await db.prepare("SELECT id FROM services WHERE (code=? OR 'svc-'||id=?) AND active=1 AND included=0").get<{ id: number }>(code, code);
     if (!r) return null;
     out.push({ id: r.id, qty: 1 });
   }
@@ -42,6 +42,19 @@ function checkStay(s: Stay): string | null {
   if (!Number.isInteger(s.adults) || s.adults < 1 || s.adults > 20 || !Number.isInteger(s.children) || s.children < 0 || s.children > 20) return "Please check the number of guests.";
   if (s.plan !== "bb" && s.plan !== "meals") return "Unknown rate plan.";
   return null;
+}
+
+/** Everything the owner controls that the website shows. Nothing here is typed into the website. */
+export async function publicCatalog() {
+  const services = await db.prepare("SELECT COALESCE(code,'svc-'||id) code, name, price, unit FROM services WHERE active=1 AND included=0 ORDER BY id").all<{ code: string; name: string; price: number; unit: string | null }>();
+  const mode = await getSetting("gst_mode");
+  return {
+    ok: true as const,
+    services: services.map((x) => ({ code: x.code, name: x.name, price: x.price, unit: x.unit ?? "" })),
+    gst: { mode, flatPct: Number(await getSetting("gst_flat_pct")) || 0 },
+    gatewayFeePct: Number(await getSetting("gateway_fee_pct")) || 0,
+    cancellation: (JSON.parse((await getSetting("cancellation_policy")) || "[]") as { daysBefore: number; refundPct: number }[]).sort((a, b) => b.daysBefore - a.daysBefore),
+  };
 }
 
 /** Every room, whether it is free for the dates, and what it would cost. */

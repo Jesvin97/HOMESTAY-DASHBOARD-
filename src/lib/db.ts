@@ -301,6 +301,7 @@ const DEFAULT_SETTINGS: Record<string, string> = {
   booking_prefix: "RS", // booking references look like RS-AB12CD
   web_hold_minutes: "25", // how long a website booking holds the dates while the guest pays
   extra_adult_per_night: "1200", // per adult above the room's base occupancy
+  gateway_fee_pct: "0", // % of the amount paid that the payment gateway keeps; deducted from refunds (Settings)
   auto_refund_online: "0", // 0 (default, human in the loop) = a guest's online cancellation waits for a manager's approval; 1 = refunded at once per the policy
   loyalty_points_per_100: "5",
   loyalty_point_value: "1", // rupees per point on redemption
