@@ -285,7 +285,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_booking_order ON bookings(provider_order_i
 `;
 
 const DEFAULT_SETTINGS: Record<string, string> = {
-  property_name: "Your Homestay",
+  property_name: "Ambattu Rehoboth Stays",
   property_phone: "",
   property_email: "",
   registration_no: "", // e.g. Kerala Tourism homestay registration number, shown on the website
