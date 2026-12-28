@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db, getSetting } from "@/lib/db";
-import { requireUser, can } from "@/lib/auth";
+import { requireUser, can, audit } from "@/lib/auth";
 import { loadTiers, tierName, completedStays } from "@/lib/bookings";
 import RevealAadhaar from "@/components/RevealAadhaar";
 import { updateGuestAction, saveAadhaarAction, deleteAadhaarAction, eraseGuestAction, createDsrAction } from "@/app/actions";
@@ -13,6 +13,7 @@ export default async function GuestPage({ params, searchParams }: { params: Prom
   const u = await requireUser();
   const g = await db.prepare("SELECT * FROM guests WHERE id=?").get(id) as { id: number; name: string; phone: string | null; email: string | null; aadhaar_enc: string | null; aadhaar_last4: string | null; aadhaar_delete_after: string | null; consent_marketing: number; consent_whatsapp: number; loyalty_points: number; notes: string | null; erased_at: string | null } | undefined;
   if (!g) notFound();
+  await audit(u, "guest_viewed", "guest", g.id); // who looked at personal data, for breach investigation
   const bookings = await db.prepare("SELECT b.id,b.code,b.check_in,b.check_out,b.status,b.total,r.name room FROM bookings b JOIN rooms r ON r.id=b.room_id WHERE guest_id=? ORDER BY check_in DESC").all(g.id) as { id: number; code: string; check_in: string; check_out: string; status: string; total: number; room: string }[];
   const consents = await db.prepare("SELECT * FROM consents WHERE guest_id=? ORDER BY id DESC LIMIT 10").all(g.id) as { purpose: string; granted: number; source: string; created_at: string; notice_version: string }[];
   const stays = await completedStays(g.id);
