@@ -13,6 +13,7 @@ const { db } = await import("../src/lib/db");
 const { seedWebsiteCatalog } = await import("../src/lib/catalog");
 const { addDays, today } = await import("../src/lib/dates");
 await seedWebsiteCatalog();
+await (await import("./fixtures.mts")).sampleRooms(db);
 
 // ---- route the kit's fetch() into the dashboard's real handlers
 const H = {
@@ -49,31 +50,31 @@ const web = (path: string, body?: unknown) => new Request("http://website.test" 
 const stay = (n: number, nights = 2) => ({ checkIn: addDays(today(), n), checkOut: addDays(today(), n + nights) });
 
 test("kit signs requests the dashboard accepts; a tampered or replayed one is refused", async () => {
-  const r = await K.client.dashboard("GET", `/booked?room=heritage-room`); assert.ok(r.ok);
+  const r = await K.client.dashboard("GET", `/booked?room=room-1`); assert.ok(r.ok);
   const { sign } = await import("../src/lib/signedApi");
   const h = K.client.signHeaders("s".repeat(40), "GET", "/api/public/booked?room=x", "", 1_700_000_000_000, "n".repeat(16));
   assert.equal(h["x-signature"], sign("s".repeat(40), h["x-timestamp"], "n".repeat(16), "GET", "/api/public/booked?room=x", ""));
   process.env.DASHBOARD_API_SECRET = "x".repeat(40);
-  assert.equal((await K.client.dashboard("GET", "/booked?room=heritage-room")).ok, false); // wrong secret
+  assert.equal((await K.client.dashboard("GET", "/booked?room=room-1")).ok, false); // wrong secret
   process.env.DASHBOARD_API_SECRET = "s".repeat(40);
 });
 
 test("website /api/availability?in&out → { unavailable: [slugs] }; ?room → { booked: [{from,to}] }", async () => {
   const s = stay(50);
   assert.deepEqual(await (await K.avail.GET(web(`/api/availability?in=${s.checkIn}&out=${s.checkOut}`))).json(), { unavailable: [] });
-  const hold = await K.checkout.holdDates({ roomSlug: "heritage-room", plan: "bb", ...s, adults: 2, children: 0, services: [], consent: true, noticeVersion: "t", guest: { name: "Kit Guest", phone: "9876543210" } });
+  const hold = await K.checkout.holdDates({ roomSlug: "room-1", plan: "bb", ...s, adults: 2, children: 0, services: [], consent: true, noticeVersion: "t", guest: { name: "Kit Guest", phone: "9876543210" } });
   assert.ok(hold.ok); if (!hold.ok) return;
   assert.match(hold.data.code, /^RS-[0-9A-Z]{6}$/);
-  assert.deepEqual(await (await K.avail.GET(web(`/api/availability?in=${s.checkIn}&out=${s.checkOut}`))).json(), { unavailable: ["heritage-room", "whole-home"] });
-  assert.deepEqual(await (await K.avail.GET(web(`/api/availability?room=heritage-room`))).json(), { booked: [{ from: s.checkIn, to: s.checkOut }] });
+  assert.deepEqual(await (await K.avail.GET(web(`/api/availability?in=${s.checkIn}&out=${s.checkOut}`))).json(), { unavailable: ["room-1", "whole-home"] });
+  assert.deepEqual(await (await K.avail.GET(web(`/api/availability?room=room-1`))).json(), { booked: [{ from: s.checkIn, to: s.checkOut }] });
   assert.deepEqual(await (await K.avail.GET(web(`/api/availability?in=bad&out=worse`))).json(), { unavailable: [] });
 });
 
 test("FULL CHECKOUT + GUEST CANCEL through the kit, with the exact fields the website's cancel page reads", async () => {
   const s = stay(60, 3);
-  const q = await K.checkout.quote({ roomSlug: "plantation-cottage", plan: "meals", ...s, adults: 3, children: 0, services: ["pickup"], coupon: "DIRECT10" });
+  const q = await K.checkout.quote({ roomSlug: "room-2", plan: "meals", ...s, adults: 3, children: 0, services: ["pickup"], coupon: "DIRECT10" });
   assert.ok(q.ok); if (!q.ok) return;
-  const hold = await K.checkout.holdDates({ roomSlug: "plantation-cottage", plan: "meals", ...s, adults: 3, children: 0, services: ["pickup"], coupon: "DIRECT10", consent: true, noticeVersion: "t", guest: { name: "Asha Nair", phone: "98765 43211" } });
+  const hold = await K.checkout.holdDates({ roomSlug: "room-2", plan: "meals", ...s, adults: 3, children: 0, services: ["pickup"], coupon: "DIRECT10", consent: true, noticeVersion: "t", guest: { name: "Asha Nair", phone: "98765 43211" } });
   assert.ok(hold.ok); if (!hold.ok) return;
   assert.equal(hold.data.total, q.data.quote.total);
   assert.ok((await K.checkout.attachOrder(hold.data.code, "order_kit_1")).ok);
@@ -85,7 +86,7 @@ test("FULL CHECKOUT + GUEST CANCEL through the kit, with the exact fields the we
   const pv = await (await K.cancel.POST(web("/api/cancel", { ref: ref.toLowerCase(), phone: "+91 98765 43211", action: "preview" }))).json();
   assert.deepEqual(Object.keys(pv).sort(), ["canCancel", "checkIn", "checkOut", "daysBefore", "ok", "percent", "ref", "refund", "roomName", "status", "total"]);
   assert.equal(pv.ok, true); assert.equal(pv.status, "paid"); assert.equal(pv.canCancel, true); assert.equal(pv.percent, 75);
-  assert.equal(pv.total, hold.data.total); assert.equal(pv.refund, Math.round(hold.data.total * 0.75)); assert.equal(pv.roomName, "Plantation Cottage");
+  assert.equal(pv.total, hold.data.total); assert.equal(pv.refund, Math.round(hold.data.total * 0.75)); assert.equal(pv.roomName, "Room 2");
 
   const done = await (await K.cancel.POST(web("/api/cancel", { ref, phone: "9876543211", action: "confirm" }))).json();
   assert.equal(done.ok, true); assert.equal(done.refund, Math.round(hold.data.total * 0.75)); assert.equal(done.percent, 75);
@@ -102,7 +103,7 @@ test("FULL CHECKOUT + GUEST CANCEL through the kit, with the exact fields the we
 
 test("unpaid hold shows as 'pending' on the cancel page (nothing to cancel); a payment after the dates were taken is refunded", async () => {
   const s = stay(70);
-  const a = await K.checkout.holdDates({ roomSlug: "family-suite", plan: "bb", ...s, adults: 2, children: 0, services: [], consent: true, noticeVersion: "t", guest: { name: "Unpaid", phone: "9876543212" } });
+  const a = await K.checkout.holdDates({ roomSlug: "room-3", plan: "bb", ...s, adults: 2, children: 0, services: [], consent: true, noticeVersion: "t", guest: { name: "Unpaid", phone: "9876543212" } });
   assert.ok(a.ok); if (!a.ok) return;
   const pv = await (await K.cancel.POST(web("/api/cancel", { ref: a.data.code, phone: "9876543212", action: "preview" }))).json();
   assert.equal(pv.status, "pending"); assert.equal(pv.canCancel, false);

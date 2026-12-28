@@ -3,14 +3,15 @@ import { db, setSetting } from "./db";
 /**
  * The rooms, add-ons and coupons the website sells, loaded into the dashboard so both show the same things.
  * Safe to run again: rooms are matched by slug, add-ons by code, coupons by code (existing prices are NOT overwritten,
- * so the owner's edits in the dashboard stay). Prices here are the website's SAMPLE prices until the owner supplies real ones.
+ * so the owner's edits in the dashboard stay). Prices here are PLACEHOLDERS: the owner sets the real ones in the dashboard and the website reads them from there.
  */
-export const WEBSITE_ROOMS = [
-  { slug: "heritage-room", name: "Heritage Room", type: "Room", capacity: 4, base_occupancy: 2, max_adults: 3, max_children: 1, base_price: 4500, meals_extra: 1700, blocks_all: 0 },
-  { slug: "plantation-cottage", name: "Plantation Cottage", type: "Cottage", capacity: 5, base_occupancy: 2, max_adults: 3, max_children: 2, base_price: 5500, meals_extra: 1900, blocks_all: 0 },
-  { slug: "family-suite", name: "Family Suite", type: "Suite", capacity: 6, base_occupancy: 4, max_adults: 4, max_children: 2, base_price: 7800, meals_extra: 2800, blocks_all: 0 },
-  { slug: "whole-home", name: "Whole Home", type: "Whole home", capacity: 14, base_occupancy: 8, max_adults: 10, max_children: 4, base_price: 21000, meals_extra: 7000, blocks_all: 1 },
-] as const;
+const ROOMS = [1, 2, 3].map((n) => ({
+  slug: `room-${n}`, name: `Room ${n}`, type: "Room", capacity: 4, base_occupancy: 2, max_adults: 2, max_children: 2, // 2 adults + up to 2 children under 10; a 3rd adult is at the owner's discretion (not bookable online)
+  base_price: 2500, // PLACEHOLDER: the owner sets the real rate per room in the dashboard (Rooms page); the website reads it from there.
+  meals_extra: 0, blocks_all: 0, // no meals are served
+}));
+/** All three rooms together. Its price is NOT stored: it is the sum of the rooms' rates for each night (see rateTable in pricing.ts). */
+export const WEBSITE_ROOMS = [...ROOMS, { slug: "whole-home", name: "Whole Home", type: "Whole home", capacity: 12, base_occupancy: 6, max_adults: 6, max_children: 6, base_price: 0, meals_extra: 0, blocks_all: 1 }];
 
 export const WEBSITE_SERVICES = [
   { code: "pickup", name: "Airport pickup", price: 1800, unit: "one way" },

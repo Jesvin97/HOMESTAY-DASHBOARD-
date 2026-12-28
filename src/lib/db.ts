@@ -259,7 +259,7 @@ CREATE TABLE IF NOT EXISTS leads (
  * (local file or Cloudflare D1) upgrade in place; running it again does nothing.
  */
 const NEW_COLUMNS: [string, string, string][] = [
-  ["rooms", "slug", "TEXT"], // the website's room id, e.g. heritage-room
+  ["rooms", "slug", "TEXT"], // the website's room id, e.g. room-1
   ["rooms", "blocks_all", "INTEGER NOT NULL DEFAULT 0"], // 1 = the whole house: clashes with every room
   ["rooms", "meals_extra", "INTEGER NOT NULL DEFAULT 0"], // extra rupees per night for the all-meals plan
   ["rooms", "base_occupancy", "INTEGER NOT NULL DEFAULT 2"], // guests included in the rate; extra adults are charged

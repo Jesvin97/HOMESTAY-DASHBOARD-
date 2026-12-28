@@ -10,11 +10,15 @@ export type Coupon = {
 
 type RateRow = { start_date: string; end_date: string; price: number };
 /** One round-trip pair per quote (not per night) — matters on D1 where each query is an HTTP call. */
-async function rateTable(roomId: number) {
+async function rateTable(roomId: number): Promise<((date: string) => number) & { room: { base_price: number; meals_extra: number; base_occupancy: number } }> {
   const [room, rates] = await Promise.all([
-    db.prepare("SELECT base_price,meals_extra,base_occupancy FROM rooms WHERE id=?").get<{ base_price: number; meals_extra: number; base_occupancy: number }>(roomId),
+    db.prepare("SELECT base_price,meals_extra,base_occupancy,blocks_all FROM rooms WHERE id=?").get<{ base_price: number; meals_extra: number; base_occupancy: number; blocks_all: number }>(roomId),
     db.prepare("SELECT start_date,end_date,price FROM room_rates WHERE room_id=? ORDER BY priority DESC, id DESC").all<RateRow>(roomId),
   ]);
+  if (room!.blocks_all) { // the whole home costs the sum of its rooms, so it follows every rate change the owner makes
+    const parts = await Promise.all((await db.prepare("SELECT id FROM rooms WHERE active=1 AND blocks_all=0").all<{ id: number }>()).map((r) => rateTable(r.id)));
+    return Object.assign((date: string) => parts.reduce((s, p) => s + p(date), 0), { room: room! });
+  }
   const rateOn = (date: string) => rates.find((r) => r.start_date <= date && r.end_date >= date)?.price ?? room!.base_price;
   return Object.assign(rateOn, { room: room! });
 }

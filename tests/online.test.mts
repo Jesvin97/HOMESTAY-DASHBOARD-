@@ -43,6 +43,7 @@ const O = await import("../src/lib/onlineBookings");
 const { addDays, today } = await import("../src/lib/dates");
 const { sign, verifySigned } = await import("../src/lib/signedApi");
 await seedWebsiteCatalog();
+await (await import("./fixtures.mts")).sampleRooms(db);
 // Default is human-in-the-loop (auto_refund_online=0). These tests exercise the automatic path, so switch it on explicitly.
 await db.prepare("UPDATE settings SET value='1' WHERE key='auto_refund_online'").run();
 
@@ -67,14 +68,14 @@ async function holdAndPay(room: string, days: number, nights = 2) {
 test("catalog: 4 rooms, same-day booking allowed, past dates refused", async () => {
   const a = await O.availability(stay(0), [], undefined);
   assert.equal(a.ok, true);
-  if (a.ok) assert.deepEqual(a.rooms.map((r) => r.slug), ["heritage-room", "plantation-cottage", "family-suite", "whole-home"]);
+  if (a.ok) assert.deepEqual(a.rooms.map((r) => r.slug), ["room-1", "room-2", "room-3", "whole-home"]);
   const past = await O.availability({ ...stay(0), checkIn: addDays(today(), -1) }, [], undefined);
   assert.equal(past.ok, false);
 });
 
 test("prices match the website: ₹4,500 x 2 nights + 5% GST = ₹9,450; all meals; extra adult; add-on; coupon", async () => {
   const p = async (over: Record<string, unknown> = {}, svc: string[] = [], coupon?: string) => {
-    const r = await O.priceQuote("heritage-room", { ...stay(30), ...over } as never, svc, coupon);
+    const r = await O.priceQuote("room-1", { ...stay(30), ...over } as never, svc, coupon);
     assert.equal(r.ok, true, JSON.stringify(r));
     return r.ok ? r.quote : null!;
   };
@@ -83,37 +84,37 @@ test("prices match the website: ₹4,500 x 2 nights + 5% GST = ₹9,450; all mea
   assert.equal((await p({ adults: 3 })).total, Math.round((9000 + 2 * 1200) * 1.05)); // one adult over the base of 2
   assert.equal((await p({}, ["pickup"])).total, Math.round((9000 + 1800) * 1.05));
   assert.equal((await p({}, [], "DIRECT10")).total, Math.round((9000 - 900) * 1.05));
-  assert.equal((await O.priceQuote("heritage-room", stay(30), ["nope"])).ok, false); // an unknown add-on is an error
+  assert.equal((await O.priceQuote("room-1", stay(30), ["nope"])).ok, false); // an unknown add-on is an error
 });
 
 test("two guests cannot take the same room and dates; the whole home clashes with every room", async () => {
-  const a = await hold("heritage-room", 60);
-  const b = await hold("heritage-room", 60);
+  const a = await hold("room-1", 60);
+  const b = await hold("room-1", 60);
   assert.equal(a.ok, true);
   assert.equal(b.ok && "x", false);
   if (!b.ok) assert.equal(b.status, 409);
   const w = await hold("whole-home", 61); // overlaps the heritage hold by one night
   assert.equal(w.ok, false);
   const av = await O.availability(stay(60), [], undefined);
-  if (av.ok) assert.deepEqual(av.rooms.filter((r) => !r.available).map((r) => r.slug).sort(), ["heritage-room", "whole-home"]);
+  if (av.ok) assert.deepEqual(av.rooms.filter((r) => !r.available).map((r) => r.slug).sort(), ["room-1", "whole-home"]);
   // back-to-back is fine
-  assert.equal((await hold("heritage-room", 62)).ok, true);
+  assert.equal((await hold("room-1", 62)).ok, true);
 });
 
 test("a held room shows as booked, and a released hold opens the dates at once", async () => {
-  const h = await hold("plantation-cottage", 70);
+  const h = await hold("room-2", 70);
   assert.equal(h.ok, true);
   if (!h.ok) return;
-  const r1 = await O.bookedRanges("plantation-cottage", today());
+  const r1 = await O.bookedRanges("room-2", today());
   assert.ok(r1.ok && r1.booked.some((x) => x.from === addDays(today(), 70)));
   await O.releaseHold(h.code);
-  const r2 = await O.bookedRanges("plantation-cottage", today());
+  const r2 = await O.bookedRanges("room-2", today());
   assert.ok(r2.ok && !r2.booked.some((x) => x.from === addDays(today(), 70)));
-  assert.equal((await hold("plantation-cottage", 70)).ok, true);
+  assert.equal((await hold("room-2", 70)).ok, true);
 });
 
 test("payment: wrong amount and wrong order are refused; paying twice is harmless", async () => {
-  const h = await hold("family-suite", 80);
+  const h = await hold("room-3", 80);
   if (!h.ok) throw new Error("hold");
   await O.attachProviderOrder(h.code, "8001");
   assert.equal((await O.applyOnlinePayment(h.code, { orderId: "8001", paymentId: "p1", amount: h.total - 1 })).ok, false);
@@ -127,17 +128,17 @@ test("payment: wrong amount and wrong order are refused; paying twice is harmles
 });
 
 test("someone pays after their hold lapsed and another guest took the dates: refunded in full, no double booking", async () => {
-  const first = await hold("heritage-room", 90);
+  const first = await hold("room-1", 90);
   if (!first.ok) throw new Error("hold");
   await O.attachProviderOrder(first.code, "8101");
   await db.prepare("UPDATE bookings SET hold_expires_at=datetime('now','-1 minutes') WHERE code=?").run(first.code); // hold lapses
-  const second = await holdAndPay("heritage-room", 90); // another guest takes and pays for the same dates
+  const second = await holdAndPay("room-1", 90); // another guest takes and pays for the same dates
   const before = refundCalls.length;
   const late = await O.applyOnlinePayment(first.code, { orderId: "8101", paymentId: "late1", amount: first.total });
   assert.equal(late.ok && late.outcome, "refunded");
   assert.equal(refundCalls.length, before + 1);
   assert.equal(refundCalls.at(-1)!.body.refund_amount, first.total); // everything back
-  const live = await db.prepare("SELECT COUNT(*) c FROM bookings WHERE room_id=(SELECT id FROM rooms WHERE slug='heritage-room') AND status IN ('confirmed','pending') AND check_in=?").get<{ c: number }>(addDays(today(), 90));
+  const live = await db.prepare("SELECT COUNT(*) c FROM bookings WHERE room_id=(SELECT id FROM rooms WHERE slug='room-1') AND status IN ('confirmed','pending') AND check_in=?").get<{ c: number }>(addDays(today(), 90));
   assert.equal(live!.c, 1); // exactly one booking holds those dates
   assert.ok(second.code);
   // reporting the same late payment again does not refund twice
@@ -146,7 +147,7 @@ test("someone pays after their hold lapsed and another guest took the dates: ref
 });
 
 test("a lapsed hold whose dates are still free is confirmed when the guest pays", async () => {
-  const h = await hold("plantation-cottage", 100);
+  const h = await hold("room-2", 100);
   if (!h.ok) throw new Error("hold");
   await O.attachProviderOrder(h.code, "8201");
   await db.prepare("UPDATE bookings SET hold_expires_at=datetime('now','-5 minutes') WHERE code=?").run(h.code);
@@ -158,7 +159,7 @@ test("cancel: needs the right phone number; refund % follows days before check-i
   const cases: [number, number][] = [[40, 75], [16, 75], [15, 50], [3, 50], [2, 0], [0, 0]];
   let ran = 0;
   for (const [daysBefore, pct] of cases) {
-    const room = ["heritage-room", "plantation-cottage", "family-suite"][cases.findIndex((c) => c[0] === daysBefore) % 3];
+    const room = ["room-1", "room-2", "room-3"][cases.findIndex((c) => c[0] === daysBefore) % 3];
     // stay starts `daysBefore` days from today; separate rooms/dates per case
     const startDays = daysBefore;
     const h = await hold(room, startDays + 0, 2, { guest: { ...guest } });
@@ -192,22 +193,22 @@ test("cancel: needs the right phone number; refund % follows days before check-i
 });
 
 test("cancelling frees the dates for other guests straight away", async () => {
-  const x = await holdAndPay("family-suite", 130);
-  assert.equal((await hold("family-suite", 130)).ok, false);
+  const x = await holdAndPay("room-3", 130);
+  assert.equal((await hold("room-3", 130)).ok, false);
   const c = await O.cancelByGuest(x.code, PHONE);
   assert.ok(c.ok);
-  assert.equal((await hold("family-suite", 130)).ok, true);
+  assert.equal((await hold("room-3", 130)).ok, true);
 });
 
 test("a stay that has already started cannot be cancelled online", async () => {
-  const h = await holdAndPay("plantation-cottage", 140);
+  const h = await holdAndPay("room-2", 140);
   await db.prepare("UPDATE bookings SET check_in=?, check_out=? WHERE code=?").run(addDays(today(), -1), addDays(today(), 1), h.code);
   const c = await O.cancelByGuest(h.code, PHONE);
   assert.equal(c.ok, false);
 });
 
 test("if Cashfree is down the cancellation still happens and the refund can be retried", async () => {
-  const h = await holdAndPay("heritage-room", 150);
+  const h = await holdAndPay("room-1", 150);
   failRefunds = true;
   const c = await O.cancelByGuest(h.code, PHONE);
   assert.ok(c.ok && c.refundStatus === "failed");
@@ -220,7 +221,7 @@ test("if Cashfree is down the cancellation still happens and the refund can be r
 
 test("with automatic refunds off, the cancellation waits for a manager", async () => {
   await db.prepare("UPDATE settings SET value='0' WHERE key='auto_refund_online'").run();
-  const h = await holdAndPay("heritage-room", 160);
+  const h = await holdAndPay("room-1", 160);
   const before = refundCalls.length;
   const c = await O.cancelByGuest(h.code, PHONE);
   assert.ok(c.ok && c.refundStatus === "awaiting_approval");
@@ -230,7 +231,7 @@ test("with automatic refunds off, the cancellation waits for a manager", async (
 });
 
 test("a guest linked by email to an older record can still cancel with the phone they gave for this booking", async () => {
-  const h = await hold("heritage-room", 170, 2, { guest: { name: "Asha N", phone: "9555555555", email: "asha@example.com" } }); // same email as an earlier guest, new phone
+  const h = await hold("room-1", 170, 2, { guest: { name: "Asha N", phone: "9555555555", email: "asha@example.com" } }); // same email as an earlier guest, new phone
   if (!h.ok) throw new Error("hold");
   await O.attachProviderOrder(h.code, String(++orderSeq));
   await O.applyOnlinePayment(h.code, { orderId: String(orderSeq), paymentId: "pay_" + orderSeq, amount: h.total });

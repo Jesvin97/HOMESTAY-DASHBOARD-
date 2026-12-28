@@ -215,7 +215,7 @@ function check(name, ok, detail = "") { if (ok) { pass++; console.log("  PASS", 
   const unsigned = await fetch(U + "/api/public/availability?checkIn=" + iso(400) + "&checkOut=" + iso(402)); check("unsigned request refused", unsigned.status === 401);
   const w0 = iso(500), w1 = iso(502);
   let r = await api("GET", `/availability?checkIn=${w0}&checkOut=${w1}&adults=2&children=0&plan=bb`); check("availability lists the 4 website rooms with prices", r.status === 200 && r.body.rooms.length >= 4 && r.body.rooms.every((x) => x.slug && x.quote), JSON.stringify(r.body).slice(0, 200));
-  const hold = { roomSlug: "heritage-room", plan: "meals", checkIn: w0, checkOut: w1, adults: 3, children: 0, services: ["pickup"], coupon: "DIRECT10", consent: true, noticeVersion: "e2e", guest: { name: "Website Guest", phone: "9777000001", email: "web@example.com" } };
+  const hold = { roomSlug: "room-1", plan: "meals", checkIn: w0, checkOut: w1, adults: 3, children: 0, services: ["pickup"], coupon: "DIRECT10", consent: true, noticeVersion: "e2e", guest: { name: "Website Guest", phone: "9777000001", email: "web@example.com" } };
   r = await api("POST", "/quote", hold); check("quote: meals ₹6,200×2 + extra adult ₹1,200×2 − 10% + pickup ₹1,800 + 5% GST = ₹15,876", r.status === 200 && r.body.quote.total === 15876, JSON.stringify(r.body));
   r = await api("POST", "/holds", hold); check("checkout step 1: hold → RS- booking id, pending", r.status === 200 && /^RS-[0-9A-Z]{6}$/.test(r.body.code) && r.body.total === 15876, JSON.stringify(r.body));
   const ref = r.body.code;
@@ -231,7 +231,7 @@ function check(name, ok, detail = "") { if (ok) { pass++; console.log("  PASS", 
   r = await api("POST", "/cancel", { code: ref, phone: "9777000001" }); check("guest cancels → refund awaits a manager (human in the loop)", r.status === 200 && r.body.refundStatus === "awaiting_approval" && r.body.refund === Math.round(15876 * 0.75), JSON.stringify(r.body));
   await o.goto(U + "/refunds"); check("the cancellation is in Refunds, going to the original payment (Cashfree)", (await o.textContent("body")).includes(ref) && (await o.textContent("body")).includes("Original payment (Cashfree)"));
   const row9 = o.locator("tr", { hasText: ref }); const amt9 = (await row9.locator("input[name=confirm]").getAttribute("placeholder")).replace("type ", ""); await row9.locator("input[name=confirm]").fill(amt9); await row9.locator('button:has-text("Approve")').click(); f = await o.flash(); check("manager approves → Cashfree refund (simulated without live keys)", /SIMULATED|Cashfree|approved/i.test(f), f);
-  r = await api("GET", `/availability?checkIn=${w0}&checkOut=${w1}&adults=2&children=0&plan=bb`); check("cancelled dates are free again", r.body.rooms.find((x) => x.slug === "heritage-room").available === true);
+  r = await api("GET", `/availability?checkIn=${w0}&checkOut=${w1}&adults=2&children=0&plan=bb`); check("cancelled dates are free again", r.body.rooms.find((x) => x.slug === "room-1").available === true);
   r = await api("POST", "/leads", { name: "E2E Lead", phone: "9777000099", note: "call me", consent: false, noticeVersion: "e2e" }); check("callback without consent rejected", r.status === 400);
   r = await api("POST", "/leads", { name: "E2E Lead", phone: "9777000099", note: "call me", consent: true, noticeVersion: "e2e" }); check("callback with consent stored", r.status === 200);
   await o.goto(U + "/inbox"); check("callback request shows in the dashboard", (await o.textContent("body")).includes("E2E Lead"));

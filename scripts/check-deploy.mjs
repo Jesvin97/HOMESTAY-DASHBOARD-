@@ -25,13 +25,13 @@ ok("signed availability works", av.status === 200 && Array.isArray(av.json?.room
 if (av.status === 503) console.log("      → 503 means WEBSITE_API_SECRET is missing or <32 chars on the Worker.");
 if (av.status === 401) console.log("      → 401: the secret here differs from the Worker's WEBSITE_API_SECRET, or your clock is >5 min off.");
 const slugs = (av.json?.rooms || []).map((r) => r.slug);
-ok("the 4 website rooms exist (run `npm run seed:catalog` if not)", ["heritage-room", "plantation-cottage", "family-suite", "whole-home"].every((s) => slugs.includes(s)), slugs.join(", "));
-const q = await call("POST", "/quote", { roomSlug: "heritage-room", plan: "bb", checkIn: iso(60), checkOut: iso(62), adults: 2, children: 0, services: [], coupon: "" });
-ok("quote: Heritage Room 2 nights B&B = ₹9,450 (₹9,000 + 5% GST)", q.status === 200 && q.json?.quote?.total === 9450, q.status === 200 ? `₹${q.json.quote.total}` : `HTTP ${q.status} ${JSON.stringify(q.json)}`);
-const bk = await call("GET", "/booked?room=heritage-room");
+ok("the 4 website rooms exist (run `npm run seed:catalog` if not)", ["room-1", "room-2", "room-3", "whole-home"].every((s) => slugs.includes(s)), slugs.join(", "));
+const q = await call("POST", "/quote", { roomSlug: "room-1", plan: "bb", checkIn: iso(60), checkOut: iso(62), adults: 2, children: 0, services: [], coupon: "" });
+ok("quote: Room 1 2 nights = ₹5,250 (₹5,000 + 5% GST, placeholder rate)", q.status === 200 && q.json?.quote?.total === 5250, q.status === 200 ? `₹${q.json.quote.total}` : `HTTP ${q.status} ${JSON.stringify(q.json)}`);
+const bk = await call("GET", "/booked?room=room-1");
 ok("booked-dates endpoint works", bk.status === 200 && Array.isArray(bk.json?.booked));
 if (process.argv.includes("--hold")) {
-  const h = await call("POST", "/holds", { roomSlug: "heritage-room", plan: "bb", checkIn: iso(200), checkOut: iso(201), adults: 2, children: 0, services: [], consent: true, noticeVersion: "deploy-check", guest: { name: "Deploy Check", phone: "9000000000" } });
+  const h = await call("POST", "/holds", { roomSlug: "room-1", plan: "bb", checkIn: iso(200), checkOut: iso(201), adults: 2, children: 0, services: [], consent: true, noticeVersion: "deploy-check", guest: { name: "Deploy Check", phone: "9000000000" } });
   ok("hold (database WRITE) creates an RS- booking id", h.status === 200 && /^RS-[0-9A-Z]{6}$/.test(h.json?.code || ""), h.json?.code || `HTTP ${h.status} ${JSON.stringify(h.json)}`);
   if (h.json?.code) {
     const r = await call("POST", `/holds/${h.json.code}/release`, {});
