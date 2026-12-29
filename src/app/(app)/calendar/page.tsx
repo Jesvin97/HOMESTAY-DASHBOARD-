@@ -9,12 +9,12 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const days = Array.from({ length: 28 }, (_, i) => addDays(from, i));
   const end = addDays(from, 28);
   const rooms = await db.prepare("SELECT id,name FROM rooms WHERE active=1").all() as { id: number; name: string }[];
-  const bks = await db.prepare("SELECT room_id,check_in,check_out,code,status FROM bookings WHERE status IN ('pending','confirmed','checked_in') AND check_in<? AND check_out>?").all(end, from) as { room_id: number; check_in: string; check_out: string; code: string; status: string }[];
+  const bks = await db.prepare("SELECT room_id,extra_room_id,check_in,check_out,code,status FROM bookings WHERE status IN ('pending','confirmed','checked_in') AND check_in<? AND check_out>?").all(end, from) as { room_id: number; extra_room_id: number | null; check_in: string; check_out: string; code: string; status: string }[];
   const blocks = await db.prepare("SELECT id,room_id,start_date,end_date,reason,source FROM room_blocks WHERE start_date<? AND end_date>?").all(end, from) as { id: number; room_id: number; start_date: string; end_date: string; reason: string; source: string }[];
   // The list of manual blocks must show ALL upcoming ones, not just those inside the 28-day grid window.
   const manualBlocks = await db.prepare("SELECT id,room_id,start_date,end_date,reason FROM room_blocks WHERE source='manual' AND end_date>=? ORDER BY start_date").all<{ id: number; room_id: number; start_date: string; end_date: string; reason: string }>(today());
   const cell = (rid: number, d: string) => {
-    const b = bks.find((x) => x.room_id === rid && x.check_in <= d && x.check_out > d);
+    const b = bks.find((x) => (x.room_id === rid || x.extra_room_id === rid) && x.check_in <= d && x.check_out > d);
     if (b) return { c: b.status === "pending" ? "bg-amber-300" : "bg-brand-500", t: b.code };
     const k = blocks.find((x) => x.room_id === rid && x.start_date <= d && x.end_date > d);
     if (k) return { c: k.source === "ota" ? "bg-purple-400" : "bg-slate-400", t: `${k.source}: ${k.reason}` };

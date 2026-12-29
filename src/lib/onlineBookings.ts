@@ -4,8 +4,8 @@
  * The website only ever asks and reports; the server here recalculates every price and decides every outcome.
  */
 import { db, getSetting, st } from "./db";
-import { createBooking, cancelBooking, guestLimitError } from "./bookings";
-import { isRoomFree, quote, refundFor, ROOM_SET, LIVE_BOOKING, type Quote } from "./pricing";
+import { createBooking, cancelBooking, guestLimitError, combined } from "./bookings";
+import { isRoomFree, quote, refundFor, ROOM_SET, TAKES_ROOM, ROOM_NAMES, LIVE_BOOKING, type Quote } from "./pricing";
 import { executeCashfreeRefund } from "./refunds";
 import { isValidDate, nightsBetween, today } from "./dates";
 
@@ -82,16 +82,18 @@ export async function availability(s: Stay, serviceCodes?: string[], coupon?: st
   return { ok: true, rooms: out };
 }
 
-export async function priceQuote(roomSlug: string, s: Stay, serviceCodes?: string[], coupon?: string): Promise<Result<{ quote: QuoteView }>> {
+export async function priceQuote(roomSlug: string, s: Stay, serviceCodes?: string[], coupon?: string, extraSlug?: string): Promise<Result<{ quote: QuoteView }>> {
   const bad = checkStay(s);
   if (bad) return fail(400, bad);
   const room = await roomBySlug(roomSlug);
   if (!room) return fail(404, "Room not found.");
-  const tooMany = guestLimitError(room, s.adults, s.children);
+  const extra = extraSlug ? await roomBySlug(extraSlug) : undefined;
+  if (extraSlug && (!extra || extra.id === room.id || extra.blocks_all || room.blocks_all)) return fail(404, "Room not found.");
+  const tooMany = guestLimitError(extra ? combined(room, extra) : room, s.adults, s.children);
   if (tooMany) return fail(400, tooMany);
   const services = await servicesFromCodes(serviceCodes);
   if (!services) return fail(400, "Unknown add-on.");
-  const q = await quote({ roomId: room.id, checkIn: s.checkIn, checkOut: s.checkOut, services, couponCode: coupon, plan: s.plan, adults: s.adults });
+  const q = await quote({ roomId: room.id, checkIn: s.checkIn, checkOut: s.checkOut, services, couponCode: coupon, plan: s.plan, adults: s.adults, extraRoomId: extra?.id });
   return { ok: true, quote: view(q) };
 }
 
@@ -100,9 +102,9 @@ export async function bookedRanges(roomSlug: string, from: string): Promise<Resu
   const room = await roomBySlug(roomSlug);
   if (!room) return fail(404, "Room not found.");
   const rows = await db.prepare(
-    `SELECT check_in a, check_out b FROM bookings WHERE room_id IN ${ROOM_SET} AND ${LIVE_BOOKING} AND check_out>?
+    `SELECT check_in a, check_out b FROM bookings WHERE ${TAKES_ROOM} AND ${LIVE_BOOKING} AND check_out>?
      UNION ALL SELECT start_date, end_date FROM room_blocks WHERE room_id IN ${ROOM_SET} AND end_date>? ORDER BY 1`,
-  ).all<{ a: string; b: string }>(room.id, room.id, from, room.id, room.id, from);
+  ).all<{ a: string; b: string }>(room.id, room.id, room.id, room.id, from, room.id, room.id, from);
   const out: { from: string; to: string }[] = [];
   for (const r of rows) {
     const last = out[out.length - 1];
@@ -113,7 +115,7 @@ export async function bookedRanges(roomSlug: string, from: string): Promise<Resu
 }
 
 export type HoldInput = Stay & {
-  roomSlug: string; services?: string[]; coupon?: string; consent: boolean; noticeVersion: string;
+  roomSlug: string; extraRoomSlug?: string; services?: string[]; coupon?: string; consent: boolean; noticeVersion: string;
   guest: { name: string; phone: string; email?: string; bookingFor?: string; otherName?: string; otherPhone?: string; gstin?: string; company?: string; requests?: string[]; message?: string };
 };
 
@@ -133,19 +135,21 @@ export async function createHold(i: HoldInput): Promise<Result<{ code: string; i
   if (email && !/^\S+@\S+\.\S+$/.test(email)) return fail(400, "Enter a valid email address.");
   const room = await roomBySlug(i.roomSlug);
   if (!room) return fail(404, "Room not found.");
+  const extra = i.extraRoomSlug ? await roomBySlug(i.extraRoomSlug) : undefined;
+  if (i.extraRoomSlug && !extra) return fail(404, "Room not found.");
   const services = await servicesFromCodes(i.services);
   if (!services) return fail(400, "Unknown add-on.");
 
   const minutes = Number(await getSetting("web_hold_minutes")) || 25;
   const details = { bookingFor: g.bookingFor === "other" ? "other" : "self", otherName: g.otherName, otherPhone: g.otherPhone, gstin: g.gstin, company: g.company, requests: g.requests ?? [], message: g.message?.slice(0, 1000) };
   const r = await createBooking({
-    roomId: room.id, checkIn: i.checkIn, checkOut: i.checkOut, adults: i.adults, children: i.children, source: "website", plan: i.plan,
+    roomId: room.id, extraRoomId: extra?.id, checkIn: i.checkIn, checkOut: i.checkOut, adults: i.adults, children: i.children, source: "website", plan: i.plan,
     guest: { name: g.name.trim(), phone: g.phone, email }, services, couponCode: i.coupon || undefined,
     holdMinutes: minutes, contactPhone: g.phone, consent: { at: new Date().toISOString().slice(0, 19).replace("T", " "), version: i.noticeVersion || "web" }, guestDetails: details,
   });
   if (!r.ok) return fail(409, r.error);
   const b = await db.prepare("SELECT total,hold_expires_at FROM bookings WHERE id=?").get<{ total: number; hold_expires_at: string | null }>(r.id);
-  const q = await quote({ roomId: room.id, checkIn: i.checkIn, checkOut: i.checkOut, services, couponCode: i.coupon, plan: i.plan, adults: i.adults });
+  const q = await quote({ roomId: room.id, checkIn: i.checkIn, checkOut: i.checkOut, services, couponCode: i.coupon, plan: i.plan, adults: i.adults, extraRoomId: extra?.id });
   return { ok: true, code: r.code, id: r.id, total: b!.total, quote: view(q), expiresAt: (b!.hold_expires_at ?? "").replace(" ", "T") + "Z" };
 }
 
@@ -187,11 +191,11 @@ export async function applyOnlinePayment(code: string, p: { orderId: string; pay
   if (["confirmed", "checked_in", "completed"].includes(b.status)) return { ok: true, outcome: "already_confirmed" };
 
   // Confirm (or revive a lapsed hold) only if nothing else holds these dates RIGHT NOW. One atomic statement.
-  const set = "(SELECT id FROM rooms WHERE id=bookings.room_id OR blocks_all=1 OR (SELECT blocks_all FROM rooms WHERE id=bookings.room_id)=1)";
+  const set = "(SELECT id FROM rooms WHERE id=bookings.room_id OR id=bookings.extra_room_id OR blocks_all=1 OR (SELECT blocks_all FROM rooms WHERE id=bookings.room_id)=1)";
   const upd = await db.prepare(
     `UPDATE bookings SET status='confirmed', paid=total, payment_method='online:cashfree', provider_order_id=?, provider_payment_id=?, hold_expires_at=NULL, cancelled_at=NULL, cancel_reason=NULL
      WHERE id=? AND status IN ('pending','cancelled')
-       AND NOT EXISTS (SELECT 1 FROM bookings o WHERE o.id!=bookings.id AND o.room_id IN ${set}
+       AND NOT EXISTS (SELECT 1 FROM bookings o WHERE o.id!=bookings.id AND (o.room_id IN ${set} OR o.extra_room_id IN ${set})
             AND o.status NOT IN ('cancelled','no_show') AND (o.status!='pending' OR o.hold_expires_at IS NULL OR o.hold_expires_at>datetime('now'))
             AND o.check_in<bookings.check_out AND o.check_out>bookings.check_in)
        AND NOT EXISTS (SELECT 1 FROM room_blocks k WHERE k.room_id IN ${set} AND k.start_date<bookings.check_out AND k.end_date>bookings.check_in)`,
@@ -231,7 +235,7 @@ export type PublicBooking = {
 
 async function bookingRow(code: string) {
   return db.prepare(
-    `SELECT b.*, r.slug AS room_slug, r.name AS room_name, g.name AS guest_name, g.phone AS guest_phone FROM bookings b
+    `SELECT b.*, r.slug AS room_slug, ${ROOM_NAMES} AS room_name, g.name AS guest_name, g.phone AS guest_phone FROM bookings b
        JOIN rooms r ON r.id=b.room_id JOIN guests g ON g.id=b.guest_id WHERE b.code=?`,
   ).get<{ id: number; code: string; status: string; room_slug: string | null; room_name: string; check_in: string; check_out: string; adults: number; children: number; plan: string; total: number; paid: number;
     guest_name: string; guest_phone: string | null; contact_phone: string | null; created_at: string; provider_order_id: string | null; provider_payment_id: string | null }>(code);

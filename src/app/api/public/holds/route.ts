@@ -9,7 +9,7 @@ export async function POST(req: Request) {
   return signedRoute(req, async ({ body }) => {
     const g = (typeof body.guest === "object" && body.guest ? body.guest : {}) as Record<string, unknown>;
     return createHold({
-      roomSlug: str(body.roomSlug, 60), checkIn: str(body.checkIn), checkOut: str(body.checkOut), adults: int(body.adults, 0), children: int(body.children, 0), plan: planOf(body.plan),
+      roomSlug: str(body.roomSlug, 60), extraRoomSlug: str(body.extraRoomSlug, 60) || undefined, checkIn: str(body.checkIn), checkOut: str(body.checkOut), adults: int(body.adults, 0), children: int(body.children, 0), plan: planOf(body.plan),
       services: strList(body.services), coupon: str(body.coupon, 40) || undefined, consent: body.consent === true, noticeVersion: str(body.noticeVersion, 40),
       guest: {
         name: str(g.name, 120), phone: str(g.phone, 20), email: str(g.email, 200) || undefined, bookingFor: str(g.bookingFor, 10), otherName: str(g.otherName, 120) || undefined,
