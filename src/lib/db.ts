@@ -288,8 +288,8 @@ const DEFAULT_SETTINGS: Record<string, string> = {
   property_name: "Ambattu Rehoboth Stays",
   property_phone: "",
   property_email: "",
-  checkin_time: "2 pm",
-  checkout_time: "12 noon",
+  checkin_time: "12 pm",
+  checkout_time: "10 am",
   registration_no: "", // e.g. Kerala Tourism homestay registration number, shown on the website
   instagram_url: "",
   facebook_url: "",
