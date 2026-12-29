@@ -39,7 +39,7 @@ export async function seedWebsiteCatalog() {
   }
   // Tax and booking rules that match what the website showed (flat GST: CONFIRM THE RATE WITH THE ACCOUNTANT).
   // Placeholder gateway fee (check Cashfree's pricing); the owner sets the real % in Settings. Only filled in while still unset.
-  if (!Number(await getSetting("gateway_fee_pct"))) await setSetting("gateway_fee_pct", "2");
+  if (!Number(await getSetting("gateway_fee_pct"))) await setSetting("gateway_fee_pct", "2.3");
   for (const [k, v] of Object.entries({ gst_mode: "flat", gst_flat_pct: "5", services_gst_pct: "5", extra_adult_per_night: "1200", web_hold_minutes: "25", auto_refund_online: "0", booking_prefix: "RS" })) {
     await setSetting(k, v);
   }
