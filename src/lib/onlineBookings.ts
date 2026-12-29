@@ -266,7 +266,7 @@ export async function lookupForGuest(code: string, phone: string): Promise<Resul
 export type CancelOutcome = { cancelled: true; refund: number; percent: number; refundStatus: "none" | "paid" | "processing" | "failed" | "awaiting_approval"; alreadyCancelled: boolean };
 
 /** Cancels a guest's booking and refunds what the policy allows for TODAY. All numbers come from the dates, never from the website. */
-export async function cancelByGuest(code: string, phone: string): Promise<Result<CancelOutcome>> {
+export async function cancelByGuest(code: string, phone: string, reason = ""): Promise<Result<CancelOutcome>> {
   const b = await bookingRow(code);
   if (!b || !MOBILE.test(phone) || tenDigits(b.contact_phone ?? b.guest_phone) !== phone) return fail(404, "We couldn't find a booking with that ID and mobile number.");
 
@@ -283,7 +283,7 @@ export async function cancelByGuest(code: string, phone: string): Promise<Result
 
   const auto = (await getSetting("auto_refund_online")) === "1";
   let c;
-  try { c = await cancelBooking(b.id, "Cancelled online by the guest", 0, undefined, auto); }
+  try { c = await cancelBooking(b.id, reason ? `Cancelled online by the guest: ${reason}` : "Cancelled online by the guest", 0, undefined, auto); }
   catch { return fail(409, "This booking was just changed. Please try again."); }
 
   if (!c.refundId) return { ok: true, cancelled: true, refund: 0, percent: pol.pct, refundStatus: "none", alreadyCancelled: false };
