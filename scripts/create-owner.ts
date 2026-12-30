@@ -7,6 +7,8 @@ import { hashPassword, passwordProblem } from "../src/lib/auth";
 (async () => {
   const email = (process.env.OWNER_EMAIL || "").trim().toLowerCase();
   if (!/^\S+@\S+\.\S+$/.test(email)) { console.error("Set OWNER_EMAIL=you@yourdomain.in"); process.exit(1); }
+  // The password hash is tied to DATA_KEY: without the live one, the deployed dashboard would refuse the login.
+  if (process.env.CLOUDFLARE_D1_DATABASE_ID && !process.env.DATA_KEY) { console.error("Set DATA_KEY to the same value the Worker uses."); process.exit(1); }
   const pw = process.env.OWNER_PASSWORD || crypto.randomBytes(9).toString("base64url") + "aA1";
   const bad = passwordProblem(pw);
   if (bad) { console.error(bad); process.exit(1); }

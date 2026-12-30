@@ -42,3 +42,6 @@ Create `.dev.vars` (gitignored) with the same keys, then `npm run cf:preview`.
 - **WAF rate limit** on `/login` and `/api/public/*`; turn on Bot Fight Mode. The app already reads the real client IP from `cf-connecting-ip`.
 - **Secrets** live in Cloudflare (`wrangler secret`), never in git. Database = Cloudflare D1.
 - **Subdomain from Hostinger.** A Worker custom domain needs the domain's DNS on Cloudflare. Easiest: add the domain to Cloudflare, then in Hostinger replace the nameservers with the two Cloudflare gives you (re-create any existing records, e.g. mail/MX, in Cloudflare first). Then Worker → Settings → Domains → add e.g. `desk.yourdomain.in`, and set `APP_URL` to it. (Keeping DNS at Hostinger and only CNAME-ing one subdomain to Cloudflare needs a paid Cloudflare plan.)
+
+## Passwords and DATA_KEY
+Password hashes are keyed with `DATA_KEY` (to fit the free plan's CPU limit). Run `npm run create-owner` with the same `DATA_KEY` as the Worker; changing or losing it stops every password from working.

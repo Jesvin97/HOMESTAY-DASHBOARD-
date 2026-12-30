@@ -61,7 +61,7 @@ With D1 configured the app can run on any Node host including Vercel.
 | Testimonials on WhatsApp | `/testimonials` — see note below |
 | OTA / double-booking | `/channels` (iCal import/export, commission tracking) + `/calendar` |
 | DPDP + GDPR | `/privacy` — consent log, access/erasure/withdrawal tracker with deadlines, data export, erasure (anonymise, keep tax records), retention job, breach register, grievance officer |
-| Security | bcrypt, 12+ char passwords, lock after 5 fails, 15-min idle + 8-h absolute timeout (enforced server-side), revocable sessions, httpOnly/SameSite=Strict cookies, security headers, roles (owner/manager/staff), audit log, per-IP throttle |
+| Security | salted PBKDF2 passwords keyed with a secret outside the database, 12+ char passwords, lock after 5 fails, 15-min idle + 8-h absolute timeout (enforced server-side), revocable sessions, httpOnly/SameSite=Strict cookies, security headers, roles (owner/manager/staff), audit log, per-IP throttle |
 
 ### Human-in-the-loop points
 Cancellation never moves money · refunds need manager approval + typed amount · marketing needs approval before send · website bookings arrive as **pending** · Aadhaar reveal is owner-only and logged · erasure is owner-only.

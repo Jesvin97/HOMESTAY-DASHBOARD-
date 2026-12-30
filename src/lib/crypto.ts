@@ -23,3 +23,6 @@ export function decrypt(blob: string): string {
   return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString("utf8");
 }
 export const randomToken = (n = 24) => crypto.randomBytes(n).toString("hex");
+
+/** Secret mixed into password hashes; derived from DATA_KEY, kept apart from the encryption key itself. */
+export const pepper = () => crypto.createHmac("sha256", key()).update("password-pepper-v1").digest();

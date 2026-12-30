@@ -1,5 +1,5 @@
 import { SignJWT, jwtVerify } from "jose";
-import bcrypt from "bcryptjs";
+import { verifyPassword, DUMMY_HASH } from "./password";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import crypto from "crypto";
@@ -65,7 +65,7 @@ export async function login(email: string, password: string): Promise<{ error?: 
     | undefined;
   const generic = { error: "Invalid email or password." };
   if (!u) {
-    await bcrypt.compare(password, "$2a$12$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvalidi"); // timing
+    await verifyPassword(password, DUMMY_HASH); // timing
     await audit(null, "login_failed", "user", email, { reason: "unknown" }, ip);
     return generic;
   }
@@ -73,7 +73,7 @@ export async function login(email: string, password: string): Promise<{ error?: 
     await audit(u, "login_blocked_locked", "user", u.id, undefined, ip);
     return { error: "Account temporarily locked after repeated failures. Try again in 15 minutes." };
   }
-  if (!(await bcrypt.compare(password, u.password_hash))) {
+  if (!(await verifyPassword(password, u.password_hash))) {
     const fails = u.failed_attempts + 1;
     const lock = fails >= MAX_FAILS ? new Date(Date.now() + LOCK_MS).toISOString() : null;
     await db.prepare("UPDATE users SET failed_attempts=?, locked_until=? WHERE id=?").run(lock ? 0 : fails, lock, u.id);
@@ -140,8 +140,7 @@ export async function requireUser(minRole: Role = "staff"): Promise<User> {
 }
 export const can = (u: User, min: Role) => ({ staff: 0, manager: 1, owner: 2 })[u.role] >= ({ staff: 0, manager: 1, owner: 2 })[min];
 
-export const hashPassword = (pw: string) => bcrypt.hash(pw, 12);
-export const verifyPassword = (pw: string, hash: string) => bcrypt.compare(pw, hash);
+export { hashPassword, verifyPassword } from "./password";
 
 /* ---------------- MFA ---------------- */
 type MfaRow = { totp_secret_enc: string | null; totp_enabled: number; backup_codes: string | null; last_totp_step: number; failed_attempts: number };
