@@ -6,7 +6,7 @@ import { db, getSetting, setSetting } from "./db";
  * so the owner's edits in the dashboard stay). Prices here are PLACEHOLDERS: the owner sets the real ones in the dashboard and the website reads them from there.
  */
 const ROOMS = [1, 2, 3].map((n) => ({
-  slug: `room-${n}`, name: `Room ${n}`, type: "Room", capacity: 4, base_occupancy: 2, max_adults: 2, max_children: 2, // 2 adults + 2 children under 12; a 3rd adult is at the owner's discretion (not bookable online)
+  slug: `room-${n}`, name: `Room ${n}`, type: "Room", capacity: 4, base_occupancy: 2, max_adults: 2, max_children: 2, // 2 adults + 2 children under 11; a 3rd adult is at the owner's discretion (not bookable online)
   base_price: 2500, // PLACEHOLDER: the owner sets the real rate per room in the dashboard (Rooms page); the website reads it from there.
   meals_extra: 0, blocks_all: 0, // no meals are served
 }));
