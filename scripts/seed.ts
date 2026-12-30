@@ -20,8 +20,8 @@ async function main() {
   if (((await db.prepare("SELECT COUNT(*) c FROM users").get()) as { c: number }).c > 0) { console.log("Database already has users — not seeding."); return; }
   const email = (process.env.OWNER_EMAIL || "owner@example.com").toLowerCase();
   const rp = () => crypto.randomBytes(9).toString("base64url") + "aA1";
-  const creds: [string, string, string][] = [["owner", email, process.env.SEED_PASSWORD || rp()], ["manager", "manager@example.com", process.env.SEED_PASSWORD || rp()], ["staff", "staff@example.com", process.env.SEED_PASSWORD || rp()]];
-  for (const [role, em, pw] of creds) await db.prepare("INSERT INTO users(email,name,password_hash,role,must_change_password) VALUES (?,?,?,?,1)").run(em, role[0].toUpperCase() + role.slice(1) + " (demo)", await hashPassword(pw), role);
+  const creds: [string, string, string][] = [["owner", email, process.env.SEED_PASSWORD || rp()]];
+  for (const [role, em, pw] of creds) await db.prepare("INSERT INTO users(email,name,password_hash,role,must_change_password) VALUES (?,?,?,?,1)").run(em, "Super admin", await hashPassword(pw), role);
 
   for (const [k, v] of Object.entries({ property_name: "Misty Hills Homestay (DEMO)", property_phone: "+91 90000 00000", property_email: "bookings@example.com", gst_number: "00DEMO0000A1Z0", grievance_officer_name: "Demo Officer", grievance_officer_email: "privacy@example.com" })) await setSetting(k, v);
 
@@ -108,7 +108,7 @@ async function main() {
   await db.prepare("INSERT INTO room_blocks(room_id,start_date,end_date,reason,source) VALUES (2,?,?,'Repainting','manual')").run(addDays(T, 40), addDays(T, 43));
 
   console.log(`Seeded ${n} demo bookings: ${JSON.stringify(stat)}\n`);
-  console.log("Demo logins (each must change password, then set up an authenticator app):");
+  console.log("Super admin login (you will change the password, then set up an authenticator app):");
   for (const [role, em, pw] of creds) console.log(`  ${role.padEnd(8)} ${em.padEnd(22)} ${pw}`);
 }
 main().catch((e) => { console.error(e); process.exit(1); });

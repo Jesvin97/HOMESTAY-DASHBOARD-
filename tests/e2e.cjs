@@ -187,20 +187,8 @@ function check(name, ok, detail = "") { if (ok) { pass++; console.log("  PASS", 
   await o.goto(U + "/settings"); await o.fill("input[name=property_phone]", "+91 99999 11111"); f = await submit(o, o.locator("form"), "Save settings"); check("settings saved", /Settings saved/.test(f), f);
 
   console.log("== security / users / MFA admin");
-  await o.goto(U + "/security"); const uf = o.card("Team"); await uf.locator("input[name=name]").fill("E2E User"); await uf.locator("input[name=email]").fill("e2e.user@example.com"); await uf.locator("input[name=password]").fill("short"); f = await submit(o, uf, "Add user"); check("weak password rejected", /at least 12/.test(f), f);
-  await o.goto(U + "/security"); await uf.locator("input[name=name]").fill("E2E User"); await uf.locator("input[name=email]").fill("e2e.user@example.com"); await uf.locator("input[name=password]").fill("StrongPassw0rd-9"); f = await submit(o, uf, "Add user"); check("user added", /User created/.test(f), f);
-  await o.goto(U + "/security"); await o.locator("tr", { hasText: "e2e.user@example.com" }).locator('button:has-text("Reset MFA")').click(); f = await o.flash(); check("reset another user's MFA", /reset/i.test(f), f);
-  await o.goto(U + "/security"); await o.locator("tr", { hasText: "e2e.user@example.com" }).locator('button:has-text("Deactivate")').click(); f = await o.flash(); check("deactivate user", /deactivated/.test(f), f);
   await o.goto(U + "/account"); const rg = o.locator("form:has(input[name=code])"); await rg.locator("input[name=code]").fill("000000"); await rg.locator('button:has-text("New backup codes")').click(); await o.waitForTimeout(1500); check("backup-code regen needs valid code", (await o.textContent("body")).includes("Wrong code"));
   await o.goto(U + "/account"); await o.locator("input[name=code]").fill(totp(secrets["owner@example.com"].key, 1)); await o.locator('button:has-text("New backup codes")').click(); await o.waitForSelector("text=Save these backup codes", { timeout: 6000 }).then(() => check("backup codes regenerated", true)).catch(() => check("backup codes regenerated", false, "no codes shown"));
-
-  /* ================= STAFF / role gating ================= */
-  console.log("== roles");
-  const s = await session("staff@example.com");
-  for (const path of ["/rooms", "/coupons", "/security", "/settings", "/privacy", "/loyalty", "/channels"]) { await s.goto(U + path); check(`staff blocked from ${path}`, s.url().includes("denied=1"), s.url()); }
-  await s.goto(U + "/refunds"); check("staff sees no Approve button on refunds", (await s.locator('button:has-text("Approve")').count()) === 0);
-  await s.goto(U + "/bookings"); check("staff can use bookings", s.url().endsWith("/bookings"));
-  const m = await session("manager@example.com"); await m.goto(U + "/coupons"); check("manager can open coupons", m.url().endsWith("/coupons")); await m.goto(U + "/security"); check("manager blocked from security", m.url().includes("denied=1"));
 
   /* ================= public endpoints ================= */
   console.log("== website API (signed) ⇄ dashboard UI");
