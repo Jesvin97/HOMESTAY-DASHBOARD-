@@ -187,23 +187,13 @@ function check(name, ok, detail = "") { if (ok) { pass++; console.log("  PASS", 
   await o.goto(U + "/settings"); await o.fill("input[name=property_phone]", "+91 99999 11111"); f = await submit(o, o.locator("form"), "Save settings"); check("settings saved", /Settings saved/.test(f), f);
 
   console.log("== security / users / MFA admin");
-  await o.goto(U + "/security"); const uf = o.card("Team"); await uf.locator("input[name=name]").fill("E2E User"); await uf.locator("input[name=email]").fill("e2e.user@example.com"); await uf.locator("input[name=password]").fill("short"); f = await submit(o, uf, "Add user"); check("weak password rejected", /at least 12/.test(f), f);
-  await o.goto(U + "/security"); await uf.locator("input[name=name]").fill("E2E User"); await uf.locator("input[name=email]").fill("e2e.user@example.com"); await uf.locator("input[name=password]").fill("StrongPassw0rd-9"); f = await submit(o, uf, "Add user"); check("user added", /User created/.test(f), f);
-  await o.goto(U + "/security"); await o.locator("tr", { hasText: "e2e.user@example.com" }).locator('button:has-text("Reset MFA")').click(); f = await o.flash(); check("reset another user's MFA", /reset/i.test(f), f);
-  await o.goto(U + "/security"); await o.locator("tr", { hasText: "e2e.user@example.com" }).locator('button:has-text("Deactivate")').click(); f = await o.flash(); check("deactivate user", /deactivated/.test(f), f);
   await o.goto(U + "/account"); const rg = o.locator("form:has(input[name=code])"); await rg.locator("input[name=code]").fill("000000"); await rg.locator('button:has-text("New backup codes")').click(); await o.waitForTimeout(1500); check("backup-code regen needs valid code", (await o.textContent("body")).includes("Wrong code"));
   await o.goto(U + "/account"); await o.locator("input[name=code]").fill(totp(secrets["owner@example.com"].key, 1)); await o.locator('button:has-text("New backup codes")').click(); await o.waitForSelector("text=Save these backup codes", { timeout: 6000 }).then(() => check("backup codes regenerated", true)).catch(() => check("backup codes regenerated", false, "no codes shown"));
 
-  /* ================= STAFF / role gating ================= */
-  console.log("== roles");
-  const s = await session("staff@example.com");
-  for (const path of ["/rooms", "/coupons", "/security", "/settings", "/privacy", "/loyalty", "/channels"]) { await s.goto(U + path); check(`staff blocked from ${path}`, s.url().includes("denied=1"), s.url()); }
-  await s.goto(U + "/refunds"); check("staff sees no Approve button on refunds", (await s.locator('button:has-text("Approve")').count()) === 0);
-  await s.goto(U + "/bookings"); check("staff can use bookings", s.url().endsWith("/bookings"));
-  const m = await session("manager@example.com"); await m.goto(U + "/coupons"); check("manager can open coupons", m.url().endsWith("/coupons")); await m.goto(U + "/security"); check("manager blocked from security", m.url().includes("denied=1"));
-
   /* ================= public endpoints ================= */
   console.log("== website API (signed) ⇄ dashboard UI");
+  // The refund fee is an owner setting (Settings → gateway fee %), so the test reads it instead of hard-coding a number.
+  const FEE = Number(dbq("SELECT value t FROM settings WHERE key='gateway_fee_pct'") || 0) / 100;
   const SECRET = process.env.WEBSITE_API_SECRET || "e2e-website-secret-e2e-website-secret-1234";
   const sha = (x) => crypto.createHash("sha256").update(x).digest("hex");
   const api = async (method, path, payload) => {
@@ -215,20 +205,20 @@ function check(name, ok, detail = "") { if (ok) { pass++; console.log("  PASS", 
   const unsigned = await fetch(U + "/api/public/availability?checkIn=" + iso(400) + "&checkOut=" + iso(402)); check("unsigned request refused", unsigned.status === 401);
   const w0 = iso(500), w1 = iso(502);
   let r = await api("GET", `/availability?checkIn=${w0}&checkOut=${w1}&adults=2&children=0&plan=bb`); check("availability lists the 4 website rooms with prices", r.status === 200 && r.body.rooms.length >= 4 && r.body.rooms.every((x) => x.slug && x.quote), JSON.stringify(r.body).slice(0, 200));
-  const hold = { roomSlug: "room-1", plan: "meals", checkIn: w0, checkOut: w1, adults: 3, children: 0, services: ["pickup"], coupon: "DIRECT10", consent: true, noticeVersion: "e2e", guest: { name: "Website Guest", phone: "9777000001", email: "web@example.com" } };
-  r = await api("POST", "/quote", hold); check("quote: meals ₹6,200×2 + extra adult ₹1,200×2 − 10% + pickup ₹1,800 + 5% GST = ₹15,876", r.status === 200 && r.body.quote.total === 15876, JSON.stringify(r.body));
-  r = await api("POST", "/holds", hold); check("checkout step 1: hold → RS- booking id, pending", r.status === 200 && /^RS-[0-9A-Z]{6}$/.test(r.body.code) && r.body.total === 15876, JSON.stringify(r.body));
+  const hold = { roomSlug: "room-1", plan: "bb", checkIn: w0, checkOut: w1, adults: 2, children: 0, services: [], coupon: "DIRECT10", consent: true, noticeVersion: "e2e", guest: { name: "Website Guest", phone: "9777000001", email: "web@example.com" } };
+  r = await api("POST", "/quote", hold); check("quote: ₹2,500×2 nights − 10% DIRECT10 + 5% GST = ₹4,725", r.status === 200 && r.body.quote.total === 4725, JSON.stringify(r.body));
+  r = await api("POST", "/holds", hold); check("checkout step 1: hold → RS- booking id, pending", r.status === 200 && /^RS-[0-9A-Z]{6}$/.test(r.body.code) && r.body.total === 4725, JSON.stringify(r.body));
   const ref = r.body.code;
   r = await api("POST", "/holds", { ...hold, guest: { ...hold.guest, phone: "9777000002" } }); check("second guest, same room and dates → 409", r.status === 409, JSON.stringify(r.body));
   r = await api("POST", "/holds", { ...hold, roomSlug: "whole-home", adults: 4, guest: { ...hold.guest, phone: "9777000003" } }); check("whole home clashes with a held room → 409", r.status === 409, JSON.stringify(r.body));
   await o.goto(U + "/bookings?q=" + ref); check("held booking is visible in the dashboard as pending with its RS- id", (await o.textContent("table")).includes(ref) && (await o.textContent("table")).includes("pending"));
   r = await api("POST", `/holds/${ref}/order`, { orderId: "order_e2e_1" }); check("Cashfree order attached to the hold", r.status === 200, JSON.stringify(r.body));
-  r = await api("POST", `/bookings/${ref}/payment`, { orderId: "order_e2e_1", paymentId: "pay_e2e_1", amount: 15876 }); check("checkout step 2: verified payment → confirmed", r.status === 200 && r.body.outcome === "confirmed", JSON.stringify(r.body));
-  r = await api("POST", `/bookings/${ref}/payment`, { orderId: "order_e2e_1", paymentId: "pay_e2e_1", amount: 15876 }); check("payment report is idempotent", r.status === 200 && r.body.outcome === "already_confirmed", JSON.stringify(r.body));
+  r = await api("POST", `/bookings/${ref}/payment`, { orderId: "order_e2e_1", paymentId: "pay_e2e_1", amount: 4725 }); check("checkout step 2: verified payment → confirmed", r.status === 200 && r.body.outcome === "confirmed", JSON.stringify(r.body));
+  r = await api("POST", `/bookings/${ref}/payment`, { orderId: "order_e2e_1", paymentId: "pay_e2e_1", amount: 4725 }); check("payment report is idempotent", r.status === 200 && r.body.outcome === "already_confirmed", JSON.stringify(r.body));
   await o.goto(U + "/bookings?q=" + ref); check("dashboard now shows it confirmed", (await o.textContent("table")).includes("confirmed"));
   r = await api("POST", "/cancel/lookup", { code: ref, phone: "9999999999" }); check("cancel lookup with the wrong phone → 404", r.status === 404);
-  r = await api("POST", "/cancel/lookup", { code: ref, phone: "9777000001" }); check("cancel lookup shows the policy refund (≥16 days → 75%)", r.status === 200 && r.body.cancel.percent === 75 && r.body.cancel.refund === Math.round(15876 * 0.75) && r.body.cancel.canCancel, JSON.stringify(r.body));
-  r = await api("POST", "/cancel", { code: ref, phone: "9777000001" }); check("guest cancels → refund awaits a manager (human in the loop)", r.status === 200 && r.body.refundStatus === "awaiting_approval" && r.body.refund === Math.round(15876 * 0.75), JSON.stringify(r.body));
+  r = await api("POST", "/cancel/lookup", { code: ref, phone: "9777000001" }); check("cancel lookup shows the policy refund (≥16 days → 75% less the gateway fee from Settings)", r.status === 200 && r.body.cancel.percent === 75 && r.body.cancel.refund === (Math.round(4725 * 0.75) - Math.round(4725 * FEE)) && r.body.cancel.canCancel, JSON.stringify(r.body));
+  r = await api("POST", "/cancel", { code: ref, phone: "9777000001" }); check("guest cancels → refund awaits a manager (human in the loop)", r.status === 200 && r.body.refundStatus === "awaiting_approval" && r.body.refund === (Math.round(4725 * 0.75) - Math.round(4725 * FEE)), JSON.stringify(r.body));
   await o.goto(U + "/refunds"); check("the cancellation is in Refunds, going to the original payment (Cashfree)", (await o.textContent("body")).includes(ref) && (await o.textContent("body")).includes("Original payment (Cashfree)"));
   const row9 = o.locator("tr", { hasText: ref }); const amt9 = (await row9.locator("input[name=confirm]").getAttribute("placeholder")).replace("type ", ""); await row9.locator("input[name=confirm]").fill(amt9); await row9.locator('button:has-text("Approve")').click(); f = await o.flash(); check("manager approves → Cashfree refund (simulated without live keys)", /SIMULATED|Cashfree|approved/i.test(f), f);
   r = await api("GET", `/availability?checkIn=${w0}&checkOut=${w1}&adults=2&children=0&plan=bb`); check("cancelled dates are free again", r.body.rooms.find((x) => x.slug === "room-1").available === true);

@@ -35,3 +35,10 @@ Create `.dev.vars` (gitignored) with the same keys, then `npm run cf:preview`.
 - **No raw SMTP / IMAP sockets** → send mail with `RESEND_API_KEY`; receive complaints via Email Routing → `/api/inbound/email`.
 - Each DB query is an HTTPS round-trip to D1 (~tens of ms). A native D1 *binding* would be faster; it is a contained change in `src/lib/db.ts` if you want it.
 - Rate limiting in code is per-instance; rely on Cloudflare WAF rules for real limits.
+
+## Everything on Cloudflare: security and your Hostinger subdomain
+- **One super admin.** There is no user management in the web app; only the owner account exists. Lost phone + backup codes: `npm run mfa:reset -- you@email` on a machine with the D1 credentials.
+- **Cloudflare Access (free, ≤50 users)** in front of the dashboard hostname = a second lock before the login page. Allow only your own email. **Bypass Access for the machine/public paths** (they carry their own signature or token): `/api/public/*`, `/api/unsubscribe/*`, `/api/inbound/*`, `/api/cron/*`, `/api/ical/*`, `/review/*`, `/unsubscribe/*`. Everything else (the dashboard) stays behind Access.
+- **WAF rate limit** on `/login` and `/api/public/*`; turn on Bot Fight Mode. The app already reads the real client IP from `cf-connecting-ip`.
+- **Secrets** live in Cloudflare (`wrangler secret`), never in git. Database = Cloudflare D1.
+- **Subdomain from Hostinger.** A Worker custom domain needs the domain's DNS on Cloudflare. Easiest: add the domain to Cloudflare, then in Hostinger replace the nameservers with the two Cloudflare gives you (re-create any existing records, e.g. mail/MX, in Cloudflare first). Then Worker → Settings → Domains → add e.g. `desk.yourdomain.in`, and set `APP_URL` to it. (Keeping DNS at Hostinger and only CNAME-ing one subdomain to Cloudflare needs a paid Cloudflare plan.)

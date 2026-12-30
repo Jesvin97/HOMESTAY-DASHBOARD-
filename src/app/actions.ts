@@ -453,26 +453,6 @@ export async function saveSettingsAction(fd: FormData) {
   if (bad.length) done("/settings", undefined, "Not saved — invalid: " + bad.join("; "));
   done("/settings", "Settings saved.");
 }
-export async function addUserAction(fd: FormData) {
-  const u = await requireUser("owner");
-  const pw = s(fd, "password");
-  const problem = passwordProblem(pw);
-  if (problem) done("/security", undefined, problem);
-  try {
-    await db.prepare("INSERT INTO users(email,name,password_hash,role,must_change_password) VALUES (?,?,?,?,1)").run(s(fd, "email").toLowerCase(), s(fd, "name"), await hashPassword(pw), ["owner", "manager", "staff"].includes(s(fd, "role")) ? s(fd, "role") : "staff");
-  } catch { done("/security", undefined, "That email already exists."); }
-  await audit(u, "user_created", "user", s(fd, "email"));
-  done("/security", "User created; they must change the password at first login.");
-}
-export async function deactivateUserAction(fd: FormData) {
-  const u = await requireUser("owner");
-  const id = n(fd, "id");
-  if (id === u.id) done("/security", undefined, "You can't deactivate yourself.");
-  await db.prepare("UPDATE users SET active=0 WHERE id=?").run(id);
-  await db.prepare("UPDATE sessions SET revoked=1 WHERE user_id=?").run(id);
-  await audit(u, "user_deactivated", "user", id);
-  done("/security", "User deactivated and signed out.");
-}
 export async function revokeSessionsAction() {
   const u = await requireUser("owner");
   await db.prepare("UPDATE sessions SET revoked=1 WHERE user_id!=?").run(u.id);
@@ -481,10 +461,3 @@ export async function revokeSessionsAction() {
 }
 
 
-export async function resetMfaAction(fd: FormData) {
-  const u = await requireUser("owner");
-  const id = n(fd, "id");
-  if (id === u.id) done("/security", undefined, "Use the recovery command for your own account (see README), or ask another owner.");
-  await resetMfa(u, id);
-  done("/security", "Two-step verification reset. They'll set it up again at next sign-in.");
-}
