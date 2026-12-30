@@ -6,12 +6,12 @@ import { db, getSetting, setSetting } from "./db";
  * so the owner's edits in the dashboard stay). Prices here are PLACEHOLDERS: the owner sets the real ones in the dashboard and the website reads them from there.
  */
 const ROOMS = [1, 2, 3].map((n) => ({
-  slug: `room-${n}`, name: `Room ${n}`, type: "Room", capacity: 4, base_occupancy: 2, max_adults: 2, max_children: 1, // 2 adults + 1 child under 10; a 3rd adult is at the owner's discretion (not bookable online)
+  slug: `room-${n}`, name: `Room ${n}`, type: "Room", capacity: 4, base_occupancy: 2, max_adults: 2, max_children: 2, // 2 adults + 2 children aged 11 or under; a 3rd adult is at the owner's discretion (not bookable online)
   base_price: 2500, // PLACEHOLDER: the owner sets the real rate per room in the dashboard (Rooms page); the website reads it from there.
   meals_extra: 0, blocks_all: 0, // no meals are served
 }));
 /** All three rooms together. Its price is NOT stored: it is the sum of the rooms' rates for each night (see rateTable in pricing.ts). */
-export const WEBSITE_ROOMS = [...ROOMS, { slug: "whole-home", name: "Whole Home", type: "Whole home", capacity: 12, base_occupancy: 6, max_adults: 6, max_children: 3, base_price: 0, meals_extra: 0, blocks_all: 1 }];
+export const WEBSITE_ROOMS = [...ROOMS, { slug: "whole-home", name: "Whole Home", type: "Whole home", capacity: 12, base_occupancy: 6, max_adults: 6, max_children: 6, base_price: 0, meals_extra: 0, blocks_all: 1 }];
 
 /** No extra services are sold. The owner adds any in the dashboard (Services) and the website lists them from there. */
 export const WEBSITE_SERVICES: readonly { code: string; name: string; price: number; unit: string }[] = [];

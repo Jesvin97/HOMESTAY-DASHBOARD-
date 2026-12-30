@@ -1,3 +1,4 @@
+import { ROOM_NAMES } from "@/lib/pricing";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
@@ -10,7 +11,7 @@ type B = { plan?: string | null; provider_payment_id?: string | null; hold_expir
 
 export default async function BookingPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ msg?: string; err?: string }> }) {
   const { id } = await params; const sp = await searchParams;
-  const b = await db.prepare(`SELECT b.*, g.name gname, g.phone, g.email, r.name room FROM bookings b JOIN guests g ON g.id=b.guest_id JOIN rooms r ON r.id=b.room_id WHERE b.id=?`).get(id) as B | undefined;
+  const b = await db.prepare(`SELECT b.*, g.name gname, g.phone, g.email, ${ROOM_NAMES} room FROM bookings b JOIN guests g ON g.id=b.guest_id JOIN rooms r ON r.id=b.room_id WHERE b.id=?`).get(id) as B | undefined;
   if (!b) notFound();
   const svc = await db.prepare("SELECT s.name, bs.qty, bs.price FROM booking_services bs JOIN services s ON s.id=bs.service_id WHERE bs.booking_id=?").all(b.id) as { name: string; qty: number; price: number }[];
   const refunds = await db.prepare("SELECT * FROM refunds WHERE booking_id=?").all(b.id) as { id: number; amount: number; status: string; policy_note: string }[];

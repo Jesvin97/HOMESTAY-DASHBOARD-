@@ -312,3 +312,28 @@ test("the public catalog carries the owner's room descriptions, https photos onl
   assert.equal(c.property.checkOut, "10 am");
   assert.equal(c.property.maps, ""); // not https: not published
 });
+
+test("two rooms in one booking: one price for both, both dates taken, one cancellation frees both", async () => {
+  const one = await O.priceQuote("room-1", stay(120), [], undefined);
+  const two = await O.priceQuote("room-1", { ...stay(120), adults: 4, children: 2 }, [], undefined, "room-2");
+  assert.ok(one.ok && two.ok, JSON.stringify(two));
+  const other = await O.priceQuote("room-2", stay(120), [], undefined); // the sample rooms have different rates
+  assert.ok(other.ok);
+  assert.equal(two.quote.total, one.quote.total + other.quote.total);
+  assert.equal((await O.priceQuote("room-1", stay(120), [], undefined, "room-1")).ok, false);
+
+  const h = await hold("room-1", 120, 2, { extraRoomSlug: "room-2", adults: 4 });
+  assert.ok(h.ok, JSON.stringify(h));
+  assert.equal(h.total, two.quote.total);
+  for (const room of ["room-1", "room-2", "whole-home"]) assert.equal((await hold(room, 120)).ok, false, room);
+  assert.equal((await hold("room-3", 120, 2, { extraRoomSlug: "room-2" })).ok, false); // second room already taken
+
+  assert.equal((await O.attachProviderOrder(h.code, "777001")).ok, true);
+  const paid = await O.applyOnlinePayment(h.code, { orderId: "777001", paymentId: "pay_777001", amount: h.total });
+  assert.equal(paid.ok && paid.outcome, "confirmed");
+  const seen = await O.publicBooking(h.code);
+  assert.ok(seen.ok && seen.booking.roomName.includes(" + "));
+
+  assert.equal((await O.cancelByGuest(h.code, PHONE)).ok, true);
+  assert.equal((await hold("room-2", 120)).ok, true);
+});
