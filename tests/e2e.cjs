@@ -192,6 +192,8 @@ function check(name, ok, detail = "") { if (ok) { pass++; console.log("  PASS", 
 
   /* ================= public endpoints ================= */
   console.log("== website API (signed) ⇄ dashboard UI");
+  // The refund fee is an owner setting (Settings → gateway fee %), so the test reads it instead of hard-coding a number.
+  const FEE = Number(dbq("SELECT value t FROM settings WHERE key='gateway_fee_pct'") || 0) / 100;
   const SECRET = process.env.WEBSITE_API_SECRET || "e2e-website-secret-e2e-website-secret-1234";
   const sha = (x) => crypto.createHash("sha256").update(x).digest("hex");
   const api = async (method, path, payload) => {
@@ -215,8 +217,8 @@ function check(name, ok, detail = "") { if (ok) { pass++; console.log("  PASS", 
   r = await api("POST", `/bookings/${ref}/payment`, { orderId: "order_e2e_1", paymentId: "pay_e2e_1", amount: 4725 }); check("payment report is idempotent", r.status === 200 && r.body.outcome === "already_confirmed", JSON.stringify(r.body));
   await o.goto(U + "/bookings?q=" + ref); check("dashboard now shows it confirmed", (await o.textContent("table")).includes("confirmed"));
   r = await api("POST", "/cancel/lookup", { code: ref, phone: "9999999999" }); check("cancel lookup with the wrong phone → 404", r.status === 404);
-  r = await api("POST", "/cancel/lookup", { code: ref, phone: "9777000001" }); check("cancel lookup shows the policy refund (≥16 days → 75% less the 2% gateway fee)", r.status === 200 && r.body.cancel.percent === 75 && r.body.cancel.refund === (Math.round(4725 * 0.75) - Math.round(4725 * 0.02)) && r.body.cancel.canCancel, JSON.stringify(r.body));
-  r = await api("POST", "/cancel", { code: ref, phone: "9777000001" }); check("guest cancels → refund awaits a manager (human in the loop)", r.status === 200 && r.body.refundStatus === "awaiting_approval" && r.body.refund === (Math.round(4725 * 0.75) - Math.round(4725 * 0.02)), JSON.stringify(r.body));
+  r = await api("POST", "/cancel/lookup", { code: ref, phone: "9777000001" }); check("cancel lookup shows the policy refund (≥16 days → 75% less the gateway fee from Settings)", r.status === 200 && r.body.cancel.percent === 75 && r.body.cancel.refund === (Math.round(4725 * 0.75) - Math.round(4725 * FEE)) && r.body.cancel.canCancel, JSON.stringify(r.body));
+  r = await api("POST", "/cancel", { code: ref, phone: "9777000001" }); check("guest cancels → refund awaits a manager (human in the loop)", r.status === 200 && r.body.refundStatus === "awaiting_approval" && r.body.refund === (Math.round(4725 * 0.75) - Math.round(4725 * FEE)), JSON.stringify(r.body));
   await o.goto(U + "/refunds"); check("the cancellation is in Refunds, going to the original payment (Cashfree)", (await o.textContent("body")).includes(ref) && (await o.textContent("body")).includes("Original payment (Cashfree)"));
   const row9 = o.locator("tr", { hasText: ref }); const amt9 = (await row9.locator("input[name=confirm]").getAttribute("placeholder")).replace("type ", ""); await row9.locator("input[name=confirm]").fill(amt9); await row9.locator('button:has-text("Approve")').click(); f = await o.flash(); check("manager approves → Cashfree refund (simulated without live keys)", /SIMULATED|Cashfree|approved/i.test(f), f);
   r = await api("GET", `/availability?checkIn=${w0}&checkOut=${w1}&adults=2&children=0&plan=bb`); check("cancelled dates are free again", r.body.rooms.find((x) => x.slug === "room-1").available === true);
