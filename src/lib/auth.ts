@@ -1,5 +1,5 @@
 import { SignJWT, jwtVerify } from "jose";
-import { verifyPassword, DUMMY_HASH } from "./password";
+import { verifyPassword, hashPassword, isOldHash, DUMMY_HASH } from "./password";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import crypto from "crypto";
@@ -81,6 +81,7 @@ export async function login(email: string, password: string): Promise<{ error?: 
     return generic;
   }
   await db.prepare("UPDATE users SET failed_attempts=0, locked_until=NULL WHERE id=?").run(u.id);
+  if (isOldHash(u.password_hash)) await db.prepare("UPDATE users SET password_hash=? WHERE id=?").run(await hashPassword(password), u.id);
   const sid = crypto.randomBytes(32).toString("hex");
   const mfaOk = !MFA_REQUIRED && !(u as unknown as { totp_enabled: number }).totp_enabled ? 1 : 0;
   await db.prepare("INSERT INTO sessions(id,user_id,created_at,last_seen,ip,user_agent,mfa_ok) VALUES (?,?,?,?,?,?,?)").run(sid, u.id, nowIso(), nowIso(), ip, ua.slice(0, 200), mfaOk);
