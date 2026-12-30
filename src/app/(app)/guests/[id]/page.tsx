@@ -1,3 +1,4 @@
+import { ROOM_NAMES } from "@/lib/pricing";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db, getSetting } from "@/lib/db";
@@ -14,7 +15,7 @@ export default async function GuestPage({ params, searchParams }: { params: Prom
   const g = await db.prepare("SELECT * FROM guests WHERE id=?").get(id) as { id: number; name: string; phone: string | null; email: string | null; aadhaar_enc: string | null; aadhaar_last4: string | null; aadhaar_delete_after: string | null; consent_marketing: number; consent_whatsapp: number; loyalty_points: number; notes: string | null; erased_at: string | null } | undefined;
   if (!g) notFound();
   await audit(u, "guest_viewed", "guest", g.id); // who looked at personal data, for breach investigation
-  const bookings = await db.prepare("SELECT b.id,b.code,b.check_in,b.check_out,b.status,b.total,r.name room FROM bookings b JOIN rooms r ON r.id=b.room_id WHERE guest_id=? ORDER BY check_in DESC").all(g.id) as { id: number; code: string; check_in: string; check_out: string; status: string; total: number; room: string }[];
+  const bookings = await db.prepare(`SELECT b.id,b.code,b.check_in,b.check_out,b.status,b.total,${ROOM_NAMES} room FROM bookings b JOIN rooms r ON r.id=b.room_id WHERE guest_id=? ORDER BY check_in DESC`).all(g.id) as { id: number; code: string; check_in: string; check_out: string; status: string; total: number; room: string }[];
   const consents = await db.prepare("SELECT * FROM consents WHERE guest_id=? ORDER BY id DESC LIMIT 10").all(g.id) as { purpose: string; granted: number; source: string; created_at: string; notice_version: string }[];
   const stays = await completedStays(g.id);
   if (g.erased_at) return <><PageHeader title="Erased guest" /><p className="text-sm text-slate-600">Personal data was erased on {fmtDate(g.erased_at)}. Booking financials are retained anonymously for tax compliance.</p></>;

@@ -36,13 +36,17 @@ export async function gstPctForRate(rate: number): Promise<number> {
  * and, when `roomId` IS the whole house, every room. Used by every availability check and by the atomic insert.
  */
 export const ROOM_SET = "(SELECT id FROM rooms WHERE id=? OR blocks_all=1 OR (SELECT blocks_all FROM rooms WHERE id=?)=1)";
+/** Bookings that occupy any room in ROOM_SET, as their first or second room. Takes (roomId x4). */
+export const TAKES_ROOM = `(room_id IN ${ROOM_SET} OR extra_room_id IN ${ROOM_SET})`;
+/** "Room 1 + Room 3" for two-room bookings. `b` is the bookings alias, `r` the first room's. */
+export const ROOM_NAMES = "r.name || COALESCE(' + ' || (SELECT name FROM rooms WHERE id=b.extra_room_id), '')";
 /** A booking blocks dates unless it is cancelled/no-show, or an unpaid website hold that has lapsed. */
 export const LIVE_BOOKING = "status NOT IN ('cancelled','no_show') AND (status!='pending' OR hold_expires_at IS NULL OR hold_expires_at>datetime('now'))";
 
 export async function isRoomFree(roomId: number, checkIn: string, checkOut: string, ignoreBookingId?: number): Promise<boolean> {
   const b = await db.prepare(
-    `SELECT 1 FROM bookings WHERE room_id IN ${ROOM_SET} AND ${LIVE_BOOKING} AND check_in<? AND check_out>? AND id IS NOT ? LIMIT 1`,
-  ).get(roomId, roomId, checkOut, checkIn, ignoreBookingId ?? null);
+    `SELECT 1 FROM bookings WHERE ${TAKES_ROOM} AND ${LIVE_BOOKING} AND check_in<? AND check_out>? AND id IS NOT ? LIMIT 1`,
+  ).get(roomId, roomId, roomId, roomId, checkOut, checkIn, ignoreBookingId ?? null);
   if (b) return false;
   const k = await db.prepare(`SELECT 1 FROM room_blocks WHERE room_id IN ${ROOM_SET} AND start_date<? AND end_date>? LIMIT 1`).get(roomId, roomId, checkOut, checkIn);
   return !k;
@@ -100,13 +104,20 @@ export async function quote(a: {
   plan?: "bb" | "meals";
   /** Adults above the room's base occupancy are charged per night. */
   adults?: number;
+  /** A second room in the same booking. */
+  extraRoomId?: number;
 }): Promise<Quote> {
   const rateOn = await rateTable(a.roomId);
   const mealsExtra = a.plan === "meals" ? rateOn.room.meals_extra || 0 : 0;
-  const extraAdults = a.adults ? Math.max(0, a.adults - (rateOn.room.base_occupancy || a.adults)) : 0;
+  const second = a.extraRoomId ? await rateTable(a.extraRoomId) : undefined;
+  const included = (rateOn.room.base_occupancy || 0) + (second?.room.base_occupancy || 0);
+  const extraAdults = a.adults ? Math.max(0, a.adults - (included || a.adults)) : 0;
   const extraAdultPerNight = extraAdults * (Number(await getSetting("extra_adult_per_night")) || 0);
   const perNight = eachNight(a.checkIn, a.checkOut).map((date) => ({ date, rate: rateOn(date) + mealsExtra + extraAdultPerNight }));
-  const roomAmount = perNight.reduce((s, n) => s + n.rate, 0);
+  // GST slabs go by the price of each room, so keep the second room's nights separate until the totals.
+  const secondNights = second ? eachNight(a.checkIn, a.checkOut).map((date) => ({ date, rate: second(date) + (a.plan === "meals" ? second.room.meals_extra || 0 : 0) })) : [];
+  const roomNights = [...perNight, ...secondNights];
+  const roomAmount = roomNights.reduce((s, n) => s + n.rate, 0);
   let servicesAmount = 0;
   for (const s of a.services || []) {
     const row = await db.prepare("SELECT price,included FROM services WHERE id=? AND active=1").get(s.id) as { price: number; included: number } | undefined;
@@ -126,10 +137,10 @@ export async function quote(a: {
   const roomNet = Math.max(0, roomAmount - discount - loyaltyDiscount);
   const factor = roomAmount ? roomNet / roomAmount : 0;
   const gcfg: GstCfg = { mode: await getSetting("gst_mode"), flat: Number(await getSetting("gst_flat_pct")) || 0 };
-  const roomGst = perNight.reduce((s, n) => s + n.rate * (gstPct(n.rate, gcfg) / 100), 0) * factor;
+  const roomGst = roomNights.reduce((s, n) => s + n.rate * (gstPct(n.rate, gcfg) / 100), 0) * factor;
   const svcGst = servicesAmount * (Number(await getSetting("services_gst_pct")) / 100);
   const gst = Math.round(roomGst + svcGst);
-  return { nights: perNight.length, roomAmount, servicesAmount, discount, loyaltyDiscount, gst, total: roomNet + servicesAmount + gst, couponError, couponCode, perNight };
+  return { nights: perNight.length, roomAmount, servicesAmount, discount, loyaltyDiscount, gst, total: roomNet + servicesAmount + gst, couponError, couponCode, perNight: second ? perNight.map((n, i) => ({ date: n.date, rate: n.rate + secondNights[i].rate })) : perNight };
 }
 
 export type PolicyTier = { daysBefore: number; refundPct: number };

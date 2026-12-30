@@ -1,3 +1,4 @@
+import { ROOM_NAMES } from "@/lib/pricing";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { expireUnpaidHolds } from "@/lib/bookings";
@@ -13,7 +14,7 @@ export default async function Bookings({ searchParams }: { searchParams: Promise
   const t = today();
   const where = view === "past" ? "b.check_out<=? OR b.status IN ('completed')" : view === "cancelled" ? "b.status='cancelled' AND ?=?" : view === "all" ? "?=?" : "b.check_out>? AND b.status NOT IN ('cancelled','completed')";
   const params: (string | number)[] = view === "cancelled" || view === "all" ? [1, 1] : [t];
-  let sql = `SELECT b.id,b.code,g.name,g.phone,r.name room,b.check_in,b.check_out,b.status,b.total,b.paid,b.source,b.confirmation_status FROM bookings b JOIN guests g ON g.id=b.guest_id JOIN rooms r ON r.id=b.room_id WHERE (${where})`;
+  let sql = `SELECT b.id,b.code,g.name,g.phone,${ROOM_NAMES} room,b.check_in,b.check_out,b.status,b.total,b.paid,b.source,b.confirmation_status FROM bookings b JOIN guests g ON g.id=b.guest_id JOIN rooms r ON r.id=b.room_id WHERE (${where})`;
   if (view === "past") sql += " AND b.status!='cancelled'";
   if (sp.filter === "unsent") sql += " AND b.status IN ('confirmed','pending') AND b.confirmation_status IN ('not_sent','failed')";
   if (sp.q) { sql += " AND (g.name LIKE ? OR g.phone LIKE ? OR b.code LIKE ? OR g.email LIKE ?)"; const l = `%${sp.q}%`; params.push(l, l, l, l); }

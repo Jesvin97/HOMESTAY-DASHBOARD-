@@ -6,7 +6,7 @@ import { db, getSetting, setSetting } from "./db";
  * so the owner's edits in the dashboard stay). Prices here are PLACEHOLDERS: the owner sets the real ones in the dashboard and the website reads them from there.
  */
 const ROOMS = [1, 2, 3].map((n) => ({
-  slug: `room-${n}`, name: `Room ${n}`, type: "Room", capacity: 4, base_occupancy: 2, max_adults: 2, max_children: 2, // 2 adults + up to 2 children under 10; a 3rd adult is at the owner's discretion (not bookable online)
+  slug: `room-${n}`, name: `Room ${n}`, type: "Room", capacity: 4, base_occupancy: 2, max_adults: 2, max_children: 2, // 2 adults + 2 children aged 11 or under; a 3rd adult is at the owner's discretion (not bookable online)
   base_price: 2500, // PLACEHOLDER: the owner sets the real rate per room in the dashboard (Rooms page); the website reads it from there.
   meals_extra: 0, blocks_all: 0, // no meals are served
 }));
@@ -39,7 +39,7 @@ export async function seedWebsiteCatalog() {
   }
   // Tax and booking rules that match what the website showed (flat GST: CONFIRM THE RATE WITH THE ACCOUNTANT).
   // Placeholder gateway fee (check Cashfree's pricing); the owner sets the real % in Settings. Only filled in while still unset.
-  if (!Number(await getSetting("gateway_fee_pct"))) await setSetting("gateway_fee_pct", "2");
+  if (!Number(await getSetting("gateway_fee_pct"))) await setSetting("gateway_fee_pct", "2.3");
   for (const [k, v] of Object.entries({ gst_mode: "flat", gst_flat_pct: "5", services_gst_pct: "5", extra_adult_per_night: "1200", web_hold_minutes: "25", auto_refund_online: "0", booking_prefix: "RS" })) {
     await setSetting(k, v);
   }

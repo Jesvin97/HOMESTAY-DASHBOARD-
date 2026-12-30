@@ -1,3 +1,4 @@
+import { ROOM_NAMES } from "./pricing";
 import { db } from "./db";
 import { expireUnpaidHolds } from "./bookings";
 import { addDays, nightsBetween, today } from "./dates";
@@ -34,9 +35,9 @@ export async function overview() {
     num("SELECT COUNT(*) FROM testimonials WHERE status='queued'"),
     num("SELECT COUNT(*) FROM bookings WHERE status='pending'"),
     all<{ id: number; code: string; name: string; room: string; check_in: string; total: number; paid: number }>(
-      `SELECT b.id,b.code,g.name,r.name room,b.check_in,b.total,b.paid FROM bookings b JOIN guests g ON g.id=b.guest_id JOIN rooms r ON r.id=b.room_id WHERE b.status='confirmed' AND b.check_in BETWEEN ? AND ? ORDER BY b.check_in LIMIT 8`, t, addDays(t, 7)),
+      `SELECT b.id,b.code,g.name,${ROOM_NAMES} room,b.check_in,b.total,b.paid FROM bookings b JOIN guests g ON g.id=b.guest_id JOIN rooms r ON r.id=b.room_id WHERE b.status='confirmed' AND b.check_in BETWEEN ? AND ? ORDER BY b.check_in LIMIT 8`, t, addDays(t, 7)),
     all<{ id: number; code: string; name: string; room: string; check_out: string }>(
-      `SELECT b.id,b.code,g.name,r.name room,b.check_out FROM bookings b JOIN guests g ON g.id=b.guest_id JOIN rooms r ON r.id=b.room_id WHERE b.status IN ('checked_in','confirmed') AND b.check_out BETWEEN ? AND ? ORDER BY b.check_out LIMIT 8`, t, addDays(t, 3)),
+      `SELECT b.id,b.code,g.name,${ROOM_NAMES} room,b.check_out FROM bookings b JOIN guests g ON g.id=b.guest_id JOIN rooms r ON r.id=b.room_id WHERE b.status IN ('checked_in','confirmed') AND b.check_out BETWEEN ? AND ? ORDER BY b.check_out LIMIT 8`, t, addDays(t, 3)),
   ]);
   const activeRooms = activeRoomsRaw || 1;
   let nights30 = 0;

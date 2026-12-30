@@ -2,7 +2,7 @@ import crypto from "crypto";
 import { db, getSetting, st } from "./db";
 import { encrypt } from "./crypto";
 import { randomToken } from "./crypto";
-import { quote, isRoomFree, refundFor, ROOM_SET, LIVE_BOOKING } from "./pricing";
+import { quote, isRoomFree, refundFor, ROOM_SET, TAKES_ROOM, LIVE_BOOKING } from "./pricing";
 import { isValidDate, nightsBetween, addDays, today } from "./dates";
 
 export type GuestInput = { name: string; phone?: string; email?: string; aadhaar?: string; consentMarketing?: boolean; consentWhatsapp?: boolean };
@@ -90,6 +90,8 @@ export type CreateBookingInput = {
   guestDetails?: unknown;
   /** The phone number given for this booking (a guest linked by email may already have another number on file). */
   contactPhone?: string;
+  /** Second room of a two-room booking. */
+  extraRoomId?: number;
 };
 
 const REF_ALPHABET = "0123456789ABCDEFGHJKLMNPQRSTUVWXYZ"; // no I/O: easy to read out over the phone
@@ -106,20 +108,34 @@ export function guestLimitError(room: { capacity: number; max_adults: number | n
   return null;
 }
 
+/** The guest limits of two rooms taken together. */
+export function combined<T extends { capacity: number; max_adults: number | null; max_children: number | null }>(a: T, b: T): T {
+  const add = (x: number | null, y: number | null) => (x == null || y == null ? null : x + y);
+  return { ...a, capacity: a.capacity + b.capacity, max_adults: add(a.max_adults, b.max_adults), max_children: add(a.max_children, b.max_children) };
+}
+
 export async function createBooking(i: CreateBookingInput): Promise<{ ok: true; id: number; code: string; status: string } | { ok: false; error: string }> {
   if (!isValidDate(i.checkIn) || !isValidDate(i.checkOut) || nightsBetween(i.checkIn, i.checkOut) < 1) return { ok: false, error: "Check-out must be after check-in." };
-  const room = await db.prepare("SELECT * FROM rooms WHERE id=? AND active=1").get<{ capacity: number; max_adults: number | null; max_children: number | null }>(i.roomId);
-  if (!room) return { ok: false, error: "Room not available." };
+  type Limits = { capacity: number; max_adults: number | null; max_children: number | null; blocks_all: number };
+  const one = await db.prepare("SELECT * FROM rooms WHERE id=? AND active=1").get<Limits>(i.roomId);
+  if (!one) return { ok: false, error: "Room not available." };
+  let room = one;
+  if (i.extraRoomId) {
+    const two = await db.prepare("SELECT * FROM rooms WHERE id=? AND active=1").get<Limits>(i.extraRoomId);
+    if (!two || i.extraRoomId === i.roomId || one.blocks_all || two.blocks_all) return { ok: false, error: "Room not available." };
+    room = combined(one, two);
+  }
+  const rooms = i.extraRoomId ? [i.roomId, i.extraRoomId] : [i.roomId];
   const tooMany = guestLimitError(room, i.adults, i.children);
   if (tooMany) return { ok: false, error: tooMany };
   if (!(i.adults >= 1) || i.children < 0) return { ok: false, error: "At least one adult is required." };
   if (nightsBetween(i.checkIn, i.checkOut) > 60) return { ok: false, error: "Stays longer than 60 nights aren't supported." };
   if (!i.guest.name?.trim()) return { ok: false, error: "Guest name is required." };
   if (!i.guest.phone && !i.guest.email) return { ok: false, error: "Phone or email is required." };
-  if (!(await isRoomFree(i.roomId, i.checkIn, i.checkOut))) return { ok: false, error: "Room is not available for those dates." };
+  for (const id of rooms) if (!(await isRoomFree(id, i.checkIn, i.checkOut))) return { ok: false, error: "Room is not available for those dates." };
 
   const { id: guestId, isNew } = await upsertGuest(i.guest, i.source === "website" ? "website_booking" : "dashboard_booking");
-  const q = await quote({ roomId: i.roomId, checkIn: i.checkIn, checkOut: i.checkOut, services: i.services, couponCode: i.couponCode, guestId, redeemPoints: i.redeemPoints, plan: i.plan, adults: i.adults });
+  const q = await quote({ roomId: i.roomId, checkIn: i.checkIn, checkOut: i.checkOut, services: i.services, couponCode: i.couponCode, guestId, redeemPoints: i.redeemPoints, plan: i.plan, adults: i.adults, extraRoomId: i.extraRoomId });
   if (i.couponCode && q.couponError) return { ok: false, error: "Coupon: " + q.couponError };
   // RULE: a booking is CONFIRMED only when the full amount has been received. Otherwise it is PENDING and holds the room for a limited time.
   const paidNow = Math.min(Math.max(0, i.paid ?? 0), q.total);
@@ -131,14 +147,14 @@ export async function createBooking(i: CreateBookingInput): Promise<{ ok: true; 
   // The whole house clashes with every room and every room clashes with the whole house; lapsed unpaid website holds don't count.
   const holdUntil = i.holdMinutes ? new Date(Date.now() + i.holdMinutes * 60_000).toISOString().slice(0, 19).replace("T", " ") : null;
   const insertWith = (code: string) => db.prepare(
-    `INSERT INTO bookings(code,guest_id,room_id,check_in,check_out,adults,children,status,source,room_amount,services_amount,discount,loyalty_discount,gst,total,paid,payment_method,coupon_code,notes,commission,created_by,plan,hold_expires_at,consent_at,consent_version,guest_details,contact_phone)
-     SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?
-     WHERE NOT EXISTS (SELECT 1 FROM bookings WHERE room_id IN ${ROOM_SET} AND ${LIVE_BOOKING} AND check_in<? AND check_out>?)
-       AND NOT EXISTS (SELECT 1 FROM room_blocks WHERE room_id IN ${ROOM_SET} AND start_date<? AND end_date>?)`,
+    `INSERT INTO bookings(code,guest_id,room_id,check_in,check_out,adults,children,status,source,room_amount,services_amount,discount,loyalty_discount,gst,total,paid,payment_method,coupon_code,notes,commission,created_by,plan,hold_expires_at,consent_at,consent_version,guest_details,contact_phone,extra_room_id)
+     SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?
+     WHERE ${rooms.map(() => `NOT EXISTS (SELECT 1 FROM bookings WHERE ${TAKES_ROOM} AND ${LIVE_BOOKING} AND check_in<? AND check_out>?)
+       AND NOT EXISTS (SELECT 1 FROM room_blocks WHERE room_id IN ${ROOM_SET} AND start_date<? AND end_date>?)`).join(" AND ")}`,
   ).run(code, guestId, i.roomId, i.checkIn, i.checkOut, i.adults, i.children, status, i.source, q.roomAmount, q.servicesAmount, q.discount, q.loyaltyDiscount, q.gst, q.total,
     paidNow, i.paymentMethod ?? null, q.couponCode ?? null, i.notes ?? null, commission, i.createdBy ?? null,
-    i.plan ?? "bb", status === "pending" ? holdUntil : null, i.consent?.at ?? null, i.consent?.version ?? null, i.guestDetails ? JSON.stringify(i.guestDetails) : null, i.contactPhone ?? null,
-    i.roomId, i.roomId, i.checkOut, i.checkIn, i.roomId, i.roomId, i.checkOut, i.checkIn);
+    i.plan ?? "bb", status === "pending" ? holdUntil : null, i.consent?.at ?? null, i.consent?.version ?? null, i.guestDetails ? JSON.stringify(i.guestDetails) : null, i.contactPhone ?? null, i.extraRoomId ?? null,
+    ...rooms.flatMap((id) => [id, id, id, id, i.checkOut, i.checkIn, id, id, i.checkOut, i.checkIn]));
   let code = "", ins: { changes: number; lastInsertRowid: number } = { changes: 0, lastInsertRowid: 0 };
   for (let attempt = 0; attempt < 6; attempt++) {
     code = await newBookingCode();

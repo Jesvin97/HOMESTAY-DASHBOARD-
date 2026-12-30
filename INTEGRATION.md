@@ -62,3 +62,8 @@ Checkout: wire `lib/checkout.ts` into the existing Cashfree flow — read its he
 
 ### What I could not see or do
 No access to the website's repository, its Vercel project, its Cashfree account, or whatever database it uses today. The website is currently a template (placeholder names/prices/phone, `/api/availability` returns an empty list), so these files have **not** been deployed to it. See QUESTIONS.md.
+
+## Two rooms in one booking
+
+`/api/public/quote` and `/api/public/holds` accept `extraRoomSlug` for a second room: one booking, one payment, one cancellation.
+Run `npm run db:migrate` before deploying (adds `bookings.extra_room_id`). Room revenue reports count the whole booking under the first room.

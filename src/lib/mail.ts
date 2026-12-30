@@ -1,3 +1,4 @@
+import { ROOM_NAMES } from "./pricing";
 import nodemailer from "nodemailer";
 import { db, getSetting } from "./db";
 import { fmtDate, inr } from "./dates";
@@ -33,7 +34,7 @@ export async function sendMail(o: { to: string; subject: string; html: string; k
 
 type B = { id: number; status: string; code: string; check_in: string; check_out: string; total: number; paid: number; room_name: string; guest_name: string; email: string | null; adults: number; children: number };
 const loadB = async (id: number) => await db.prepare(
-  `SELECT b.*, r.name room_name, g.name guest_name, g.email FROM bookings b JOIN rooms r ON r.id=b.room_id JOIN guests g ON g.id=b.guest_id WHERE b.id=?`,
+  `SELECT b.*, ${ROOM_NAMES} room_name, g.name guest_name, g.email FROM bookings b JOIN rooms r ON r.id=b.room_id JOIN guests g ON g.id=b.guest_id WHERE b.id=?`,
 ).get(id) as B | undefined;
 
 export async function sendBookingConfirmation(bookingId: number) {
